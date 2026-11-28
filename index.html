@@ -1,0 +1,787 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>儲かリスト</title>
+<meta name="description" content="金額帯を入れてAIに売れ易い商品を10個ずつ紹介してもらう仕入れ候補アプリ">
+<meta name="theme-color" content="#064e3b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="儲かリスト">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<style>
+:root{
+  --bg:#f3f4f6; --card:#ffffff; --text:#111827; --muted:#6b7280; --line:#e5e7eb;
+  --accent:#059669; --accent-ink:#fff; --ai:#7c3aed;
+  --pos:#16a34a; --neg:#dc2626; --pos-bg:#dcfce7; --warn:#d97706; --warn-bg:#fef3c7;
+  --input:#f9fafb; --head:#064e3b;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#0b1120; --card:#111827; --text:#f3f4f6; --muted:#9ca3af; --line:#1f2937;
+    --accent:#10b981; --input:#0f172a; --pos-bg:#052e16; --warn-bg:#3b2504; --head:#022c22;
+  }
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:var(--bg); color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
+  font-size:16px; line-height:1.45; -webkit-text-size-adjust:100%;
+  padding-bottom:calc(72px + env(safe-area-inset-bottom));
+}
+header{
+  position:sticky; top:0; z-index:5; background:var(--head); color:#fff;
+  padding:calc(env(safe-area-inset-top) + 10px) 16px 10px;
+  display:flex; align-items:center; justify-content:space-between;
+}
+header h1{font-size:18px;margin:0;font-weight:700;letter-spacing:.02em}
+header .sub{font-size:12px;opacity:.75}
+header .ver{font-size:11px;font-weight:600;opacity:.75;border:1px solid #6ee7b7;border-radius:6px;padding:1px 5px;vertical-align:2px}
+main{max-width:640px;margin:0 auto;padding:12px 16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+.card h2{font-size:15px;margin:0 0 10px;color:var(--muted);font-weight:600}
+label.f,.f{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
+label.f:first-of-type{margin-top:0}
+input[type=text],input[type=number],input[type=search],input[type=url],textarea,select{
+  width:100%; font-size:16px; padding:11px 12px; border-radius:10px;
+  border:1px solid var(--line); background:var(--input); color:var(--text);
+  -webkit-appearance:none; appearance:none;
+}
+textarea{min-height:110px;resize:vertical}
+input:focus,textarea:focus,select:focus{outline:2px solid var(--accent);outline-offset:-1px}
+.band{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center}
+.band .sep{color:var(--muted)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.yen{position:relative}
+.yen input{padding-right:34px}
+.yen::after{content:"円";position:absolute;right:12px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:14px;pointer-events:none}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg button{flex:1 1 auto;min-width:64px;padding:10px 8px;font-size:14px;border-radius:10px;border:1px solid var(--line);background:var(--input);color:var(--text)}
+.seg button.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:700}
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  padding:12px 14px;border-radius:12px;border:1px solid var(--line);
+  background:var(--card);color:var(--text);font-size:15px;font-weight:600;text-decoration:none;cursor:pointer;
+}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.ai{background:var(--ai);border-color:var(--ai);color:#fff}
+.btn.big{width:100%;padding:15px;font-size:17px;margin-top:12px}
+.btn.small{padding:7px 10px;font-size:13px;border-radius:9px}
+.btn.danger{color:var(--neg)}
+.btn:disabled{opacity:.45}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.btns .wide{grid-column:1 / -1}
+.muted{color:var(--muted);font-size:13px}
+.msg{font-size:14px;padding:8px 10px;border-radius:10px;margin-top:10px}
+.msg.ok{background:var(--pos-bg);color:var(--pos)}
+.msg.ng{background:var(--warn-bg);color:var(--warn)}
+
+/* 商品ボタン */
+.items{display:grid;gap:8px}
+.item{
+  display:block;width:100%;text-align:left;padding:12px;border-radius:12px;
+  border:1px solid var(--line);background:var(--input);color:var(--text);font:inherit;cursor:pointer;
+}
+.item:active{border-color:var(--accent)}
+.item .nm{font-weight:700;word-break:break-word}
+.item .nm .no{display:inline-block;min-width:22px;height:22px;line-height:22px;text-align:center;border-radius:11px;background:var(--accent);color:#fff;font-size:12px;margin-right:6px;vertical-align:1px}
+.item .md{font-size:12px;color:var(--muted)}
+.item .pr{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;margin-top:4px}
+.item .pr b{font-size:15px}
+.item .pr .best{color:var(--pos);font-weight:700}
+.item .pr .best.neg{color:var(--neg)}
+.round{font-size:12px;color:var(--muted);margin:12px 0 6px;font-weight:600}
+.round:first-child{margin-top:0}
+
+/* 売り先別 */
+.plat{border-top:1px solid var(--line);padding:10px 0}
+.plat:first-child{border-top:0;padding-top:0}
+.plat .top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.plat .name{font-weight:700}
+.plat .rank{display:inline-block;min-width:22px;height:22px;line-height:22px;text-align:center;border-radius:11px;background:var(--line);font-size:12px;margin-right:6px}
+.plat.best .rank{background:var(--accent);color:#fff}
+.plat .profit{font-size:22px;font-weight:800;white-space:nowrap}
+.plat .profit.pos{color:var(--pos)} .plat .profit.neg{color:var(--neg)}
+.plat .detail{font-size:12px;color:var(--muted);margin-top:2px}
+.plat .detail .plus{color:var(--pos)}
+.plat .srcs{font-size:11px;color:var(--muted)}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;font-size:14px;margin:6px 0 10px}
+.kv dt{color:var(--muted)} .kv dd{margin:0;word-break:break-word}
+
+/* 履歴 */
+.hitem{border-top:1px solid var(--line);padding:10px 0}
+.hitem:first-child{border-top:0;padding-top:0}
+.hitem .item{background:transparent;border:0;padding:0}
+.hitem .meta{font-size:12px;color:var(--muted);margin-top:2px}
+
+/* 設定 */
+.pcard{border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:10px;display:grid;gap:8px}
+.pcard .top{display:flex;gap:8px;align-items:center;font-weight:700}
+.pcard input[type=checkbox]{width:22px;height:22px;flex:none}
+.pcard .g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.pcard .lab{font-size:11px;color:var(--muted);display:block;margin-bottom:2px}
+.pcard input,.pcard select{padding:8px;font-size:15px;border-radius:8px}
+.pcard .feerow{display:grid;grid-template-columns:90px minmax(0,1fr);gap:8px;align-items:end}
+
+nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--card);border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom)}
+nav.tabs button{flex:1;border:0;background:none;color:var(--muted);font-size:12px;padding:8px 0 10px;display:flex;flex-direction:column;align-items:center;gap:2px}
+nav.tabs button svg{width:24px;height:24px}
+nav.tabs button.on{color:var(--accent);font-weight:700}
+.view{display:none}.view.on{display:block}
+
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:20;display:none;align-items:flex-end;justify-content:center}
+.modal.on{display:flex}
+.sheet{background:var(--card);color:var(--text);width:100%;max-width:640px;border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));max-height:90vh;overflow:auto}
+.sheet h3{margin:0 0 6px;font-size:17px;word-break:break-word}
+.sheet textarea{min-height:200px;font-size:15px}
+.toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#111827;color:#fff;padding:10px 16px;border-radius:999px;font-size:14px;z-index:30;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:.95}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>儲かリスト <span class="ver" id="verTag"></span></h1><div class="sub">AIに聞く仕入れ候補</div></div>
+</header>
+
+<main>
+<!-- ============ 探す ============ -->
+<section class="view on" id="v-find">
+  <div class="card">
+    <label class="f">金額帯</label>
+    <div class="band">
+      <div class="yen"><input type="number" id="bMin" inputmode="numeric" placeholder="下限" aria-label="金額帯の下限"></div>
+      <span class="sep">〜</span>
+      <div class="yen"><input type="number" id="bMax" inputmode="numeric" placeholder="上限" aria-label="金額帯の上限"></div>
+    </div>
+    <label class="f" for="cat">カテゴリ（任意）</label>
+    <input type="text" id="cat" autocomplete="off" placeholder="例：家電、ゲーム、アウトドア">
+    <button class="btn ai big" id="btnAI">AI</button>
+    <div id="findMsg"></div>
+  </div>
+
+  <div class="card">
+    <h2>AIの回答</h2>
+    <textarea id="ans" placeholder="AIの回答をここに貼り付けてください"></textarea>
+    <div class="btns" style="margin-top:8px">
+      <button class="btn" id="btnPaste">貼り付け</button>
+      <button class="btn primary" id="btnParse">商品を読み取る</button>
+    </div>
+    <div id="parseMsg"></div>
+  </div>
+
+  <div class="card" id="listCard" hidden>
+    <h2 id="listTitle">紹介された商品</h2>
+    <div class="items" id="list"></div>
+    <button class="btn ai big" id="btnNext">次の10個</button>
+    <button class="btn small" id="btnNew" style="margin-top:10px">新しい条件で探し直す</button>
+  </div>
+</section>
+
+<!-- ============ 履歴 ============ -->
+<section class="view" id="v-hist">
+  <div class="card">
+    <input type="search" id="q" placeholder="商品名・型番・カテゴリ・買える場所で検索">
+    <div class="muted" id="hcount" style="margin-top:6px"></div>
+  </div>
+  <div class="card"><div id="hlist"></div></div>
+</section>
+
+<!-- ============ 設定 ============ -->
+<section class="view" id="v-set">
+  <div class="card">
+    <h2>売り先・手数料・送料</h2>
+    <div id="ptbody"></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+      <button class="btn small" id="btnResetPlat">初期値に戻す</button>
+      <button class="btn small" id="btnImportM1" hidden>モバイル1の設定を取り込む</button>
+    </div>
+    <p class="muted">計算はモバイル1と同じです。初期値はモバイル1の初期値（目安）なので、実際の料金に合わせて直してください。金額は円。</p>
+  </div>
+
+  <div class="card">
+    <h2>経費（1件あたり）</h2>
+    <div class="row2">
+      <div><label class="f" for="sPack">梱包材料費</label><div class="yen"><input type="number" id="sPack" inputmode="numeric"></div></div>
+      <div><label class="f" for="sOther">その他経費</label><div class="yen"><input type="number" id="sOther" inputmode="numeric"></div></div>
+    </div>
+    <p class="muted">どの売り先でも手取りから引きます。人件費は含めません。</p>
+  </div>
+
+  <div class="card">
+    <h2>AI</h2>
+    <label class="f" for="sMuse">「AI」ボタンで開く Muse のURL（アプリのURLスキームも可）</label>
+    <input type="url" id="sMuse" autocapitalize="off" autocomplete="off">
+    <p class="muted">空欄にすると質問文のコピーだけ行います。</p>
+    <label class="f" for="sUsd">ドル表記だけの売値を円にするレート（1ドル＝）</label>
+    <div class="yen"><input type="number" id="sUsd" inputmode="decimal"></div>
+  </div>
+
+  <div class="card">
+    <h2>データ</h2>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn small" id="btnExport">書き出し（コピー）</button>
+      <button class="btn small danger" id="btnWipe">履歴を全削除</button>
+    </div>
+    <p class="muted">紹介された商品はこの端末のこのアプリ内（localStorage）だけに保存します。外部へは送信しません。相場データはモバイル1と同じ形式（商品名・型番・JAN・売値・出典・日時）で別に持っています。</p>
+    <p class="muted" id="dataCount"></p>
+  </div>
+</section>
+</main>
+
+<nav class="tabs">
+  <button data-v="v-find" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>探す</button>
+  <button data-v="v-hist"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>履歴</button>
+  <button data-v="v-set"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>設定</button>
+</nav>
+
+<div class="modal" id="aiModal">
+  <div class="sheet">
+    <h3>AI への質問文</h3>
+    <div class="msg" id="aiStatus"></div>
+    <textarea id="aiText" readonly style="margin-top:8px"></textarea>
+    <div class="btns" style="margin-top:10px">
+      <button class="btn" id="aiCopy">もう一度コピー</button>
+      <a class="btn ai" id="aiOpen" href="#" target="_blank" rel="noopener">Muse を開く</a>
+      <button class="btn wide" id="aiClose">閉じる</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="itemModal">
+  <div class="sheet">
+    <h3 id="dName"></h3>
+    <dl class="kv" id="dKv"></dl>
+    <div class="row2">
+      <div><label class="f" for="dCost">仕入価格</label><div class="yen"><input type="number" id="dCost" inputmode="numeric"></div></div>
+      <div><label class="f" for="dBase">想定売値</label><div class="yen"><input type="number" id="dBase" inputmode="numeric"></div></div>
+    </div>
+    <label class="f">サイズ区分（送料の目安）</label>
+    <div class="seg" id="dSize"></div>
+    <h2 style="font-size:15px;color:var(--muted);margin:14px 0 8px">売り先別の手取り利益（儲かる順）</h2>
+    <div id="dPlats"></div>
+    <p class="muted" style="margin:8px 0 0">手取り利益 ＝ 売値 ＋ もらう送料 − 販売手数料 − 自分が払う送料 − 梱包材料費 − その他経費 − 仕入価格。利益率は売値に対する割合。人件費は入れていません。</p>
+    <div class="btns" style="margin-top:12px">
+      <a class="btn small" id="dMercari" target="_blank" rel="noopener">メルカリで売れた物を見る</a>
+      <a class="btn small" id="dGoogle" target="_blank" rel="noopener">Googleで調べる</a>
+      <button class="btn wide" id="dClose">閉じる</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+'use strict';
+const VERSION = '1.0.0';
+// 保存キー（モバイル1と同じオリジンで動いても混ざらないよう別名）
+const KS = 'mokarilist.settings.v1', KI = 'mokarilist.items.v1', KM = 'mokarilist.market.v1', KC = 'mokarilist.search.v1';
+const M1S = 'mobile1.settings.v1';
+const SIZES = [['s','小型'],['m','中型'],['l','大型']];
+// 売り先の初期値はモバイル1 v1.8.0 と同じ
+const DEFAULT_PLATS = [
+  {id:'mercari', name:'メルカリ', fee:10,  s:210,  m:750,  l:1600, ship:'self',   feeBase:'total', on:true},
+  {id:'rakuma',  name:'ラクマ',   fee:10,  s:200,  m:700,  l:1500, ship:'self',   feeBase:'total', on:true},
+  {id:'yahuoku', name:'ヤフオク', fee:10,  s:230,  m:800,  l:1700, ship:'charge', rs:230, rm:800, rl:1700, feeBase:'item', on:true},
+  {id:'ebay',    name:'eBay',     fee:20,  s:1500, m:3500, l:7000, ship:'charge', rs:1500, rm:3500, rl:7000, feeBase:'total', on:true},
+];
+const FEEBASE = {total:'送料込みの総額', item:'商品代金だけ'};
+const SHIP = {self:'送料込み（自分が払う）', buyer:'買い手負担（着払いなど）', charge:'送料を別途もらう'};
+const DEFAULT_SETTINGS = {packCost:0, otherCost:0, muse:'https://muse.ai', usd:150, plats:DEFAULT_PLATS};
+// 宝石・時計は扱わない
+const NG = /宝石|ジュエリー|ジュエル|jewel|ダイヤモンド|貴金属|金地金|プラチナ|指輪|婚約|ネックレス|ペンダント|ピアス|イヤリング|ブレスレット|バングル|ブローチ|真珠|パール|ルビー|サファイア|エメラルド|時計|ウォッチ|watch|クロノグラフ|ロレックス|rolex|オメガ|omega|タグホイヤー|g-?shock|ジーショック/i;
+
+// ---------- storage (never throw) ----------
+function load(k, fb){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : fb; }catch(e){ return fb; } }
+function save(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); return true; }catch(e){ return false; } }
+const clone = o => JSON.parse(JSON.stringify(o));
+const PICK = ['packCost','otherCost','muse','plats'];
+function fromMobile1(){ // 同じサイトにモバイル1があれば、その手数料・送料・経費・Museの設定を読む（読むだけ）
+  const m = load(M1S, null);
+  if(!m || !Array.isArray(m.plats)) return null;
+  const o = {};
+  PICK.forEach(k => { if(m[k] != null) o[k] = clone(m[k]); });
+  o.plats = DEFAULT_PLATS.map(d => Object.assign(clone(d), (m.plats.find(p => p.id === d.id) || {})));
+  return o;
+}
+let S = load(KS, null);
+if(!S){ S = Object.assign(clone(DEFAULT_SETTINGS), fromMobile1() || {}); save(KS, S); }
+S = Object.assign(clone(DEFAULT_SETTINGS), S);
+S.plats = DEFAULT_PLATS.map(d => Object.assign(clone(d), (Array.isArray(S.plats) ? S.plats.find(p => p.id === d.id) : null) || {}));
+S.plats.forEach(p => { if(!SHIP[p.ship]) p.ship = 'self'; if(!FEEBASE[p.feeBase]) p.feeBase = 'total'; if(p.ship==='charge') ['s','m','l'].forEach(z => { if(p['r'+z]==null) p['r'+z] = p[z]; }); });
+let I = load(KI, []); if(!Array.isArray(I)) I = [];
+let M = load(KM, []); if(!Array.isArray(M)) M = [];
+let C = load(KC, null); // 今の検索 {id,min,max,cat,round,date}
+const saveS = () => save(KS, S);
+
+const $ = id => document.getElementById(id);
+const yen = n => (n<0?'−':'') + Math.abs(Math.round(n)).toLocaleString('ja-JP') + '円';
+const num = v => { const n = parseFloat(String(v==null?'':v).replace(/[^\d.\-]/g,'')); return isFinite(n) ? n : NaN; };
+const norm = s => String(s||'').normalize('NFKC').toLowerCase().replace(/[\s\-‐ー_・\/()（）「」『』"'.,、。]/g,'');
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,6);
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function toast(msg){ const t=$('toast'); t.textContent=msg; t.classList.add('on'); clearTimeout(toast._t); toast._t=setTimeout(()=>t.classList.remove('on'),1800); }
+function fmtDate(iso){ const d = new Date(iso); return isNaN(d) ? '' : (d.getMonth()+1) + '/' + d.getDate() + ' ' + d.getHours() + ':' + String(d.getMinutes()).padStart(2,'0'); }
+function msg(el, cls, html){ $(el).innerHTML = html ? `<div class="msg ${cls}">${html}</div>` : ''; }
+$('verTag').textContent = 'v' + VERSION;
+
+// ---------- tabs ----------
+document.querySelectorAll('nav.tabs button').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('nav.tabs button').forEach(x => x.classList.toggle('on', x===b));
+  document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id===b.dataset.v));
+  if(b.dataset.v==='v-hist') renderHist();
+  if(b.dataset.v==='v-set') renderSettings();
+  window.scrollTo(0,0);
+}));
+
+// ---------- 入力欄 ----------
+const F = Object.assign({min:'', max:'', cat:'', ans:''}, load('mokarilist.draft.v1', {}));
+$('bMin').value = F.min; $('bMax').value = F.max; $('cat').value = F.cat; $('ans').value = F.ans;
+[['bMin','min'],['bMax','max'],['cat','cat'],['ans','ans']].forEach(([id,k]) => $(id).addEventListener('input', e => { F[k] = e.target.value; save('mokarilist.draft.v1', F); }));
+
+function readBand(){
+  const a = num(F.min), b = num(F.max), cat = (F.cat||'').trim();
+  if(!isFinite(a) || !isFinite(b) || a < 0 || b <= 0) return {err:'金額帯の下限と上限を入れてください。'};
+  if(a > b) return {err:'下限が上限より大きくなっています。'};
+  if(cat && NG.test(cat)) return {err:'宝石・時計は扱わないので、別のカテゴリにしてください。'};
+  return {min:Math.round(a), max:Math.round(b), cat};
+}
+const Y = n => Number(n).toLocaleString('ja-JP');
+function onPlats(){ return S.plats.filter(p => p.on); }
+function rulesText(){
+  const ps = onPlats();
+  return '売り先は' + ps.map(p=>p.name).join('／') + 'です。手取り利益は、想定売値から販売手数料・送料・梱包材料費' + (num(S.packCost)||0) + '円・その他経費' + (num(S.otherCost)||0) + '円・仕入価格を引いた額にしてください（人件費は含めない）。' +
+    '手数料と送料の扱い：' + ps.map(p => p.name + '＝手数料' + p.fee + '%（' + FEEBASE[p.feeBase] + 'にかかる）・' + SHIP[p.ship]).join('、') + '。';
+}
+function formatText(){
+  return [
+    '宝石・時計（腕時計・スマートウォッチを含む）は除いてください。',
+    '回答は表を使わず、1商品ずつ次の形式で書いてください。金額は円で書いてください。',
+    '【1】商品名：',
+    '型番：',
+    'カテゴリ：',
+    '仕入目安：○○円',
+    '買える場所：',
+    '想定売値：○○円',
+    onPlats().map(p => p.name + '：売値○○円／手取り利益○○円').join('\n'),
+  ].join('\n');
+}
+function question(b, exclude){
+  const lines = ['今販売されている物の中から、' + Y(b.min) + '円〜' + Y(b.max) + '円の金額帯で、売れ易くて利益が出る物を10個教えてください。各商品に、買える場所の目安、売り先ごとの想定売値と手取り利益も付けてください。'];
+  if(b.cat) lines.push('カテゴリは「' + b.cat + '」に限ります。');
+  if(exclude && exclude.length) lines.push('次の商品は既に紹介済みなので、これらと重ならない次の10個にしてください：' + exclude.join('、'));
+  lines.push(rulesText());
+  lines.push(formatText());
+  return lines.join('\n');
+}
+
+// ---------- コピーと Muse ----------
+async function copyText(t){
+  try{ if(navigator.clipboard && window.isSecureContext){ await navigator.clipboard.writeText(t); return true; } }catch(e){}
+  try{
+    const ta = $('aiText'); ta.value = t; ta.removeAttribute('readonly'); ta.focus(); ta.select(); ta.setSelectionRange(0, t.length);
+    const ok = document.execCommand('copy'); ta.setAttribute('readonly',''); ta.blur(); return ok;
+  }catch(e){ return false; }
+}
+async function askAI(text){
+  $('aiText').value = text;
+  const url = (S.muse||'').trim(), ao = $('aiOpen');
+  if(url){ ao.href = url; ao.hidden = false; } else ao.hidden = true;
+  $('aiModal').classList.add('on');
+  const ok = await copyText(text);
+  const st = $('aiStatus');
+  if(ok){
+    st.className = 'msg ok';
+    st.textContent = url ? 'コピーしました。開いた Muse に貼り付けて送ってください。回答は「AIの回答」欄に貼って「商品を読み取る」を押します。' : 'コピーしました。';
+    if(url){ try{ const w = window.open(url, '_blank'); if(!w) location.href = url; }catch(e){} }
+  } else {
+    st.className = 'msg ng';
+    st.textContent = '自動コピーできませんでした。下の文章を長押し →「すべてを選択」→「コピー」してください。';
+  }
+}
+$('aiCopy').addEventListener('click', async () => { toast(await copyText($('aiText').value) ? 'コピーしました' : '長押しでコピーしてください'); });
+$('aiClose').addEventListener('click', () => $('aiModal').classList.remove('on'));
+$('aiModal').addEventListener('click', e => { if(e.target.id==='aiModal') $('aiModal').classList.remove('on'); });
+
+function sameSearch(b){ return C && C.min === b.min && C.max === b.max && (C.cat||'') === (b.cat||''); }
+function curItems(){ return C ? I.filter(x => x.sid === C.id) : []; }
+$('btnAI').addEventListener('click', () => {
+  const b = readBand();
+  if(b.err){ msg('findMsg','ng', esc(b.err)); return; }
+  msg('findMsg');
+  if(!sameSearch(b)){ C = {id:uid(), min:b.min, max:b.max, cat:b.cat, round:1, date:new Date().toISOString()}; save(KC, C); renderList(); }
+  else { C.round = curItems().length ? Math.max(...curItems().map(x => x.round||1)) + 1 : 1; save(KC, C); }
+  askAI(question(b, curItems().map(x => x.name)));
+});
+$('btnNext').addEventListener('click', () => {
+  if(!C) return;
+  C.round = (Math.max(0, ...curItems().map(x => x.round||1))) + 1; save(KC, C);
+  askAI(question(C, curItems().slice().reverse().map(x => x.name + (x.model && !x.name.includes(x.model) ? '（' + x.model + '）' : ''))));
+});
+$('btnNew').addEventListener('click', () => { C = null; save(KC, null); renderList(); $('bMin').focus(); window.scrollTo(0,0); });
+
+// ---------- 回答の読み取り ----------
+const CIRC = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳';
+function prep(t){
+  return String(t||'').replace(/[①-⑳]/g, c => '【' + (CIRC.indexOf(c)+1) + '】').normalize('NFKC')
+    .replace(/\r/g,'').replace(/[〜~～]/g,'〜').replace(/[−–—]/g,'-').replace(/\*\*|__/g,'');
+}
+const KEYS = [
+  ['name', /^(商品名|品名|商品|名前|アイテム)$/],
+  ['model', /^(型番|品番|型式|モデル|モデル名|型番・品番)$/],
+  ['category', /^(カテゴリ|カテゴリー|ジャンル|分類)$/],
+  ['buy', /^(仕入|仕入れ|仕入目安|仕入れ目安|仕入価格|仕入れ価格|仕入値|仕入れ値|買値|購入価格|購入目安|仕入相場|仕入れ相場)/],
+  ['where', /^(買える場所|購入場所|仕入先|仕入れ先|仕入場所|仕入れ場所|入手先|購入先|買える店|どこで買える|買い場所)/],
+  ['price', /^(想定売値|想定販売価格|売値|販売価格|相場|販売相場|平均売値|中古相場|売却相場)/],
+];
+const PLAT_RE = {mercari:/メルカリ|mercari/i, rakuma:/ラクマ|rakuma/i, yahuoku:/ヤフオク|ヤフー?オークション|yahoo/i, ebay:/ebay|イーベイ/i};
+function platOf(s){ for(const id in PLAT_RE) if(PLAT_RE[id].test(s)) return id; return null; }
+function keyOf(k){
+  const s = k.replace(/^[\s\-*・•>#]+/,'').replace(/[\s（(].*$/,'').trim();
+  for(const [f,re] of KEYS) if(re.test(s)) return f;
+  return null;
+}
+// 金額の読み取り：¥/円/万 が付いた数字（範囲は真ん中）。円がなくドルだけなら換算
+function money(str){
+  const s = String(str||'');
+  const N = '(\\d{1,3}(?:,\\d{3})+|\\d+(?:\\.\\d+)?)';
+  const re = new RegExp('(¥\\s*)?' + N + '\\s*(万)?\\s*(円)?(?:\\s*(?:〜|-|から|~)\\s*(¥\\s*)?' + N + '\\s*(万)?\\s*(円)?)?', 'g');
+  let m;
+  while((m = re.exec(s))){
+    const yenish = m[1] || m[3] || m[4] || m[5] || m[7] || m[8];
+    if(!yenish) continue;
+    const v1 = parseFloat(m[2].replace(/,/g,'')) * (m[3] || (!m[3] && m[7] && !m[4]) ? 10000 : 1);
+    if(m[6]){
+      const v2 = parseFloat(m[6].replace(/,/g,'')) * (m[7] ? 10000 : 1);
+      return Math.round((v1 + v2) / 2);
+    }
+    return Math.round(v1);
+  }
+  const d = s.match(/(?:\$|US\$|USD)\s*(\d[\d,]*(?:\.\d+)?)(?:\s*(?:〜|-|~)\s*\$?\s*(\d[\d,]*(?:\.\d+)?))?|(\d[\d,]*(?:\.\d+)?)\s*(?:ドル|USD)/i);
+  if(d){
+    const a = parseFloat((d[1]||d[3]).replace(/,/g,'')), b = d[2] ? parseFloat(d[2].replace(/,/g,'')) : a;
+    return Math.round((a + b) / 2 * (num(S.usd) || 150));
+  }
+  return NaN;
+}
+// 売り先の行から「売値」を取り出す（手取り・利益・手数料・送料の金額は使わない）
+const PROFITW = /手取り|手取|利益|純益|儲け|手数料|送料|経費|利益率/;
+function salePrice(v){
+  const m = v.match(/(?:想定売値|売値|販売価格|相場|価格)\s*[:=]?\s*(.*)$/);
+  let s = m ? m[1] : v;
+  const i = s.search(PROFITW);
+  if(i > 0) s = s.slice(0, i); else if(i === 0 && !m) return NaN;
+  return money(s);
+}
+function guessModel(name){
+  const m = String(name).match(/(?:^|[\s(（])((?=[A-Za-z0-9\-]*\d)(?=[A-Za-z0-9\-]*[A-Za-z])[A-Za-z0-9][A-Za-z0-9\-]{3,})(?=$|[\s)）,、])/);
+  return m ? m[1] : '';
+}
+function cleanName(s){
+  return String(s||'').replace(/^[\s\-*・•>#]+/,'').replace(/^(商品名|品名|商品)\s*[:]\s*/,'').replace(/\s*[:]\s*$/,'').replace(/[\s|]+$/,'').trim();
+}
+function blank(){ return {name:'', model:'', category:'', buy:NaN, buyText:'', where:'', price:NaN, prices:{}, raw:''}; }
+function fillLine(it, line){
+  const L = line.replace(/^[\s\-*・•>#]+/,'').trim();
+  if(!L) return;
+  const c = L.match(/^([^:：]{1,24})\s*[:：]\s*(.*)$/);
+  if(c){
+    const f = keyOf(c[1]), v = c[2].trim();
+    if(f === 'name'){ if(!it.name) it.name = cleanName(v); return; }
+    if(f === 'model'){ if(!it.model && !/^(なし|不明|-|―|特になし)$/.test(v)) it.model = v.replace(/\s*[（(].*$/,''); return; }
+    if(f === 'category'){ it.category = v; return; }
+    if(f === 'buy'){ it.buy = money(v); it.buyText = v; return; }
+    if(f === 'where'){ it.where = v; return; }
+    if(f === 'price'){ const p = money(v); if(isFinite(p)) it.price = p; return; }
+    const pl = platOf(c[1]);
+    if(pl){ const p = salePrice(v); if(isFinite(p)) it.prices[pl] = p; return; }
+  }
+  const pl = platOf(L.slice(0, 12));
+  if(pl && it.prices[pl] == null){ const p = salePrice(L.replace(PLAT_RE[pl], '')); if(isFinite(p)) it.prices[pl] = p; }
+}
+// 1行に「仕入目安 3,000円 / 想定売値 8,000円」のように並んだ形にも対応
+function inlineFill(it, text){
+  if(!isFinite(it.buy)){ const m = text.match(/(仕入れ?(?:目安|価格|値|相場)?|買値|購入価格)\s*[:]?\s*([^\n/|]*)/); if(m){ const v = money(m[2]); if(isFinite(v)){ it.buy = v; it.buyText = m[2].trim(); } } }
+  if(!isFinite(it.price)){ const m = text.match(/(想定売値|想定販売価格|売値|相場)\s*[:]?\s*([^\n/|]*)/); if(m){ const v = money(m[2]); if(isFinite(v)) it.price = v; } }
+  if(!it.where){ const m = text.match(/(買える場所|仕入れ?先|購入先|入手先)\s*[:]?\s*([^\n/|]*)/); if(m) it.where = m[2].trim(); }
+}
+const START = /^\s*(?:[#>]+\s*)?(?:[-*・]\s*)?(?:【\s*(\d{1,2})\s*】|\[(\d{1,2})\]|(?:No\.?\s*)?(\d{1,2})\s*[.)、:](?!\d)|(\d{1,2})\s+(?![\d年月日個件%円万]))\s*(.*)$/i;
+function parseBlocks(t){
+  const out = [];
+  let cur = null;
+  t.split('\n').forEach(line => {
+    const m = line.match(START);
+    if(m){
+      const rest = m[5] || '';
+      const ck = rest.match(/^([^:：]{1,24})\s*[:：]/);
+      const isField = ck && (keyOf(ck[1]) && keyOf(ck[1]) !== 'name' || platOf(ck[1]));
+      if(!isField && !platOf(rest.slice(0, 8))){
+        cur = blank(); out.push(cur); cur.raw = line.trim();
+        const r = rest.replace(/^[\s\-*・•]+/,'');
+        if(r){
+          const nm = r.match(/^(?:商品名|品名|商品)\s*[:]\s*(.*)$/);
+          if(nm) cur.name = cleanName(nm[1]);
+          else { const parts = r.split(/\s+[\-—|/]\s+|\s*[|｜]\s*/); cur.name = cleanName(parts[0]); }
+          inlineFill(cur, r);
+        }
+        return;
+      }
+    }
+    if(!cur) return;
+    cur.raw += '\n' + line.trim();
+    fillLine(cur, line);
+  });
+  out.forEach(it => inlineFill(it, it.raw));
+  return out;
+}
+function parseTable(t){
+  const rows = t.split('\n').map(l => l.trim()).filter(l => /^\|.*\|/.test(l) && (l.match(/\|/g)||[]).length >= 3);
+  if(rows.length < 2) return [];
+  const cells = l => l.replace(/^\||\|$/g,'').split('|').map(s => s.trim());
+  let head = null; const out = [];
+  rows.forEach(r => {
+    const cs = cells(r);
+    if(cs.every(c => /^:?-{2,}:?$/.test(c) || !c)) return;
+    if(!head){ head = cs.map(h => { const pl = platOf(h); if(pl) return PROFITW.test(h) && !/売値|価格|相場/.test(h) ? null : 'p:' + pl; return keyOf(h) || (/^(#|no\.?|番号|順位)$/i.test(h) ? 'no' : null); }); if(!head.includes('name')){ const i = head.findIndex(h => h == null); if(i >= 0) head[i] = 'name'; } return; }
+    const it = blank(); it.raw = r;
+    cs.forEach((v, i) => {
+      const f = head[i]; if(!f || !v) return;
+      if(f === 'name') it.name = cleanName(v);
+      else if(f === 'model') it.model = /^(なし|不明|-|―)$/.test(v) ? '' : v;
+      else if(f === 'category') it.category = v;
+      else if(f === 'buy'){ it.buy = money(v); it.buyText = v; }
+      else if(f === 'where') it.where = v;
+      else if(f === 'price') it.price = money(v);
+      else if(f.startsWith('p:')){ const p = salePrice(v); if(isFinite(p)) it.prices[f.slice(2)] = p; }
+    });
+    out.push(it);
+  });
+  return out;
+}
+function parseAnswer(text){
+  const t = prep(text);
+  const tb = parseTable(t), bl = parseBlocks(t);
+  const ok = x => x.name && (isFinite(x.price) || isFinite(x.buy) || x.where || Object.keys(x.prices).length);
+  const list = (tb.filter(ok).length >= bl.filter(ok).length ? tb : bl).filter(ok);
+  list.forEach(it => {
+    it.name = it.name.replace(/\s{2,}/g,' ').slice(0, 120);
+    if(!it.model) it.model = guessModel(it.name);
+    // 想定売値：書いてなければ売り先の値（メルカリ優先）から
+    if(!isFinite(it.price)){ const ps = ['mercari','rakuma','yahuoku','ebay'].map(k => it.prices[k]).filter(isFinite); if(ps.length) it.price = ps[0]; }
+  });
+  return list;
+}
+
+$('btnPaste').addEventListener('click', async () => {
+  try{ const t = await navigator.clipboard.readText(); if(t){ $('ans').value = t; F.ans = t; save('mokarilist.draft.v1', F); toast('貼り付けました'); return; } }catch(e){}
+  $('ans').focus(); toast('欄を長押しして「ペースト」してください');
+});
+$('btnParse').addEventListener('click', () => {
+  const text = $('ans').value;
+  if(!text.trim()){ msg('parseMsg','ng','AIの回答を貼り付けてください。'); return; }
+  if(!C){
+    const b = readBand();
+    C = {id:uid(), min: b.err ? 0 : b.min, max: b.err ? 0 : b.max, cat: b.err ? '' : b.cat, round:1, date:new Date().toISOString()}; save(KC, C);
+  }
+  const found = parseAnswer(text);
+  if(!found.length){ msg('parseMsg','ng','商品を読み取れませんでした。回答が「【1】商品名：…」のように番号付きで並んでいるか確認してください。'); return; }
+  const have = new Set(curItems().map(x => norm(x.name)));
+  const round = C.round || 1, now = new Date().toISOString();
+  let added = 0, dup = 0; const ng = [];
+  found.forEach(f => {
+    if(NG.test(f.name + ' ' + f.category)){ ng.push(f.name); return; }
+    const k = norm(f.name);
+    if(!k || have.has(k)){ dup++; return; }
+    have.add(k);
+    const it = {
+      // ↓ モバイル1の相場データと同じ項目
+      id: uid(), name: f.name, model: f.model || '', jan: '', price: isFinite(f.price) ? Math.round(f.price) : null,
+      source: 'AI', snippet: f.raw.slice(0, 160), date: now,
+      // ↓ 儲かリストの追加項目
+      category: f.category || C.cat || '', buy: isFinite(f.buy) ? Math.round(f.buy) : null, buyText: f.buyText || '', where: f.where || '',
+      prices: f.prices, size: 's', sid: C.id, band: [C.min, C.max], round,
+    };
+    I.unshift(it); added++;
+    if(it.price) addMarket(it);
+  });
+  if(I.length > 3000) I.length = 3000;
+  save(KI, I);
+  let h = added ? `${added}個の商品を読み取りました。` : '新しい商品はありませんでした。';
+  if(dup) h += `<br>既に表示した商品と同じ ${dup}個は省きました。`;
+  if(ng.length) h += `<br>宝石・時計なので外しました：${ng.map(esc).join('、')}`;
+  msg('parseMsg', added ? 'ok' : 'ng', h);
+  if(added){ $('ans').value = ''; F.ans = ''; save('mokarilist.draft.v1', F); }
+  renderList();
+  if(added) $('listCard').scrollIntoView({behavior:'smooth', block:'start'});
+});
+function addMarket(it){ // モバイル1の mobile1.market.v1 と同じ形式
+  M.unshift({id: it.id, name: it.name, model: it.model, jan: it.jan, price: it.price, source: 'AI', snippet: it.snippet, date: it.date});
+  if(M.length > 2000) M.length = 2000;
+  save(KM, M);
+}
+
+// ---------- 利益計算（モバイル1と同じ） ----------
+function results(it){
+  const cost = num(it.cost != null ? it.cost : it.buy) || 0, size = it.size || 's';
+  return onPlats().map(p => {
+    const own = it.prices && isFinite(num(it.prices[p.id]));
+    const price = own ? num(it.prices[p.id]) : num(it.price);
+    if(!isFinite(price) || price <= 0) return {p, price:NaN};
+    const ship = num(p[size]) || 0;                                     // 実費の送料
+    const shipIn = p.ship === 'charge' ? (num(p['r' + size]) || 0) : 0; // もらう送料
+    const feeOn = price + (p.feeBase === 'item' ? 0 : shipIn);         // 手数料がかかる金額
+    const fee = Math.floor(feeOn * (num(p.fee)||0) / 100);
+    const shipOut = p.ship === 'buyer' ? 0 : ship;                     // 自分が払う送料
+    const pack = num(S.packCost) || 0, other = num(S.otherCost) || 0;
+    const profit = price + shipIn - fee - shipOut - pack - other - cost;
+    const rate = profit / price * 100;
+    return {p, price, own, cost, fee, feeOn, ship, shipIn, shipOut, pack, other, profit, rate};
+  }).sort((a,b) => (isFinite(b.profit)?b.profit:-1e12) - (isFinite(a.profit)?a.profit:-1e12));
+}
+function bestOf(it){ const r = results(it).find(x => isFinite(x.profit)); return r || null; }
+
+// ---------- 商品リスト ----------
+function itemBtn(it, no){
+  const b = bestOf(it);
+  return `<button type="button" class="item" data-id="${esc(it.id)}">
+    <div class="nm">${no ? `<span class="no">${no}</span>` : ''}${esc(it.name)}</div>
+    ${it.model ? `<div class="md">型番 ${esc(it.model)}</div>` : ''}
+    <div class="pr"><span>仕入目安 <b>${it.buy != null ? yen(it.buy) : '—'}</b></span><span>想定売値 <b>${it.price != null ? yen(it.price) : '—'}</b></span>
+    ${b ? `<span class="best ${b.profit < 0 ? 'neg' : ''}">最大 ${yen(b.profit)}（${esc(b.p.name)}）</span>` : ''}</div>
+  </button>`;
+}
+function renderList(){
+  const its = curItems();
+  $('listCard').hidden = !C || !its.length;
+  if(!C || !its.length){ $('list').innerHTML = ''; return; }
+  $('listTitle').textContent = `紹介された商品（${C.min||C.max ? Y(C.min) + '円〜' + Y(C.max) + '円' : '金額帯なし'}${C.cat ? '・' + C.cat : ''}・${its.length}個）`;
+  const rounds = [...new Set(its.map(x => x.round||1))].sort((a,b)=>a-b);
+  let html = '', no = 0;
+  rounds.forEach(r => {
+    const rs = its.filter(x => (x.round||1) === r).reverse();
+    if(rounds.length > 1) html += `<div class="round">${r}回目</div>`;
+    html += rs.map(it => itemBtn(it, ++no)).join('');
+  });
+  $('list').innerHTML = html;
+}
+$('list').addEventListener('click', e => { const b = e.target.closest('.item'); if(b) openItem(b.dataset.id); });
+
+// ---------- 商品の詳細 ----------
+let D = null;
+function openItem(id){
+  D = I.find(x => x.id === id); if(!D) return;
+  $('dName').textContent = D.name;
+  const kv = [['型番', D.model], ['カテゴリ', D.category], ['買える場所', D.where], ['仕入目安', D.buyText || (D.buy != null ? yen(D.buy) : '')],
+    ['金額帯', D.band && (D.band[0]||D.band[1]) ? Y(D.band[0]) + '円〜' + Y(D.band[1]) + '円' : ''], ['紹介日', fmtDate(D.date)]].filter(x => x[1]);
+  $('dKv').innerHTML = kv.map(([k,v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
+  $('dCost').value = D.cost != null ? D.cost : (D.buy != null ? D.buy : '');
+  $('dBase').value = D.price != null ? D.price : '';
+  seg($('dSize'), SIZES, D.size || 's', v => { D.size = v; save(KI, I); renderPlats(); });
+  const kw = [D.name, D.model].filter(Boolean).join(' ');
+  $('dMercari').href = 'https://jp.mercari.com/search?status=sold_out&keyword=' + encodeURIComponent(D.model || D.name);
+  $('dGoogle').href = 'https://www.google.com/search?q=' + encodeURIComponent(kw);
+  renderPlats();
+  $('itemModal').classList.add('on');
+}
+function seg(el, items, cur, onPick){
+  el.innerHTML = items.map(([v,l]) => `<button type="button" data-v="${esc(v)}" class="${v===cur?'on':''}">${esc(l)}</button>`).join('');
+  el.querySelectorAll('button').forEach(b => b.addEventListener('click', () => { el.querySelectorAll('button').forEach(x => x.classList.toggle('on', x===b)); onPick(b.dataset.v); }));
+}
+function renderPlats(){
+  const rs = results(D);
+  $('dPlats').innerHTML = rs.map((r, i) => {
+    const has = isFinite(r.profit);
+    return `<div class="plat ${i===0 && has ? 'best' : ''}">
+      <div class="top"><div><span class="rank">${has ? i+1 : '—'}</span><span class="name">${esc(r.p.name)}</span>${has ? ` <span class="muted">売値 ${yen(r.price)}</span>` : ''}</div>
+      <div class="profit ${has ? (r.profit >= 0 ? 'pos' : 'neg') : ''}">${has ? yen(r.profit) : '売値なし'}</div></div>
+      ${has ? `<div class="detail">売値 ${yen(r.price)} − 手数料 ${yen(r.fee)}（${r.p.fee}%・${r.shipIn ? (r.p.feeBase==='item' ? '商品代金だけ' : '送料込み ' + yen(r.feeOn) + ' に対して') : '売値に対して'}）${
+        r.p.ship==='self' ? ` − 送料 ${yen(r.shipOut)}（送料込み・自分が払う）`
+        : r.p.ship==='buyer' ? ` − 送料 0円（買い手負担）`
+        : ` <span class="plus">${r.shipIn-r.ship>=0?'＋':'−'} 送料差額 ${yen(Math.abs(r.shipIn-r.ship))}</span>（もらう ${yen(r.shipIn)} − 実費 ${yen(r.ship)}）`
+      } − 梱包材料 ${yen(r.pack)} − その他経費 ${yen(r.other)} − 仕入 ${yen(r.cost)}　｜　利益率 <b>${r.rate.toFixed(1)}%</b></div>
+      <div class="srcs">売値の出どころ：${r.own ? 'AIの回答（' + esc(r.p.name) + '）' : '想定売値'}</div>` : ''}
+    </div>`;
+  }).join('') || '<div class="muted">設定で売り先をオンにしてください。</div>';
+}
+$('dCost').addEventListener('input', e => { const n = num(e.target.value); D.cost = isFinite(n) ? n : null; save(KI, I); renderPlats(); });
+$('dBase').addEventListener('input', e => { const n = num(e.target.value); D.price = isFinite(n) && n > 0 ? Math.round(n) : null;
+  const mk = M.find(x => x.id === D.id); if(mk && D.price){ mk.price = D.price; save(KM, M); } save(KI, I); renderPlats(); });
+function closeItem(){ $('itemModal').classList.remove('on'); D = null; renderList(); if($('v-hist').classList.contains('on')) renderHist(); }
+$('dClose').addEventListener('click', closeItem);
+$('itemModal').addEventListener('click', e => { if(e.target.id==='itemModal') closeItem(); });
+
+// ---------- 履歴 ----------
+$('q').addEventListener('input', renderHist);
+function renderHist(){
+  const ws = norm($('q').value) ? $('q').value.normalize('NFKC').toLowerCase().split(/\s+/).filter(Boolean).map(norm) : [];
+  const hit = I.filter(it => { const s = norm([it.name, it.model, it.category, it.where].join(' ')); return ws.every(w => s.includes(w)); });
+  $('hcount').textContent = ws.length ? `${hit.length}件ヒット（全${I.length}件）` : `全${I.length}件`;
+  if(!hit.length){ $('hlist').innerHTML = `<div class="muted">${I.length ? '見つかりませんでした。' : 'まだ紹介された商品はありません。'}</div>`; return; }
+  $('hlist').innerHTML = hit.slice(0, 300).map(it => `<div class="hitem">${itemBtn(it)}<div class="meta">${fmtDate(it.date)}${it.band && (it.band[0]||it.band[1]) ? '・' + Y(it.band[0]) + '〜' + Y(it.band[1]) + '円' : ''}${it.category ? '・' + esc(it.category) : ''}${it.where ? '・' + esc(it.where) : ''}</div></div>`).join('')
+    + (hit.length > 300 ? `<div class="muted">ほか ${hit.length-300}件。検索語を足して絞ってください。</div>` : '');
+}
+$('hlist').addEventListener('click', e => { const b = e.target.closest('.item'); if(b) openItem(b.dataset.id); });
+
+// ---------- 設定 ----------
+function n3(p, pre, lab){
+  return `<div class="g3">${SIZES.map(([z,l]) => `<div><span class="lab">${lab}${l}</span><input type="number" inputmode="numeric" data-k="${pre}${z}" value="${esc(p[pre+z] != null ? p[pre+z] : '')}"></div>`).join('')}</div>`;
+}
+function renderSettings(){
+  $('sPack').value = S.packCost; $('sOther').value = S.otherCost; $('sMuse').value = S.muse || ''; $('sUsd').value = S.usd;
+  $('btnImportM1').hidden = !fromMobile1();
+  $('ptbody').innerHTML = S.plats.map((p, i) => `<div class="pcard" data-i="${i}">
+    <label class="top"><input type="checkbox" data-k="on" ${p.on ? 'checked' : ''}>${esc(p.name)}</label>
+    <div class="feerow"><div><span class="lab">手数料%</span><input type="number" inputmode="decimal" data-k="fee" value="${esc(p.fee)}"></div>
+      <div><span class="lab">送料の扱い</span><select data-k="ship">${Object.entries(SHIP).map(([k,l]) => `<option value="${k}" ${p.ship===k?'selected':''}>${l}</option>`).join('')}</select></div></div>
+    <div><span class="lab">手数料がかかる金額</span><select data-k="feeBase">${Object.entries(FEEBASE).map(([k,l]) => `<option value="${k}" ${p.feeBase===k?'selected':''}>${l}</option>`).join('')}</select></div>
+    ${p.ship==='buyer' ? '<div class="muted" style="margin:0">送料は手取りから引きません。</div>' : n3(p, '', '実費の送料 ')}
+    ${p.ship==='charge' ? n3(p, 'r', 'もらう送料 ') : ''}
+  </div>`).join('');
+  $('dataCount').textContent = `紹介された商品 ${I.length}件・相場データ ${M.length}件`;
+}
+$('ptbody').addEventListener('input', e => {
+  const c = e.target.closest('.pcard'); if(!c) return;
+  const p = S.plats[+c.dataset.i], k = e.target.dataset.k;
+  if(k === 'on') p.on = e.target.checked;
+  else if(k === 'ship' || k === 'feeBase') return;
+  else { const n = num(e.target.value); p[k] = isFinite(n) ? n : 0; }
+  saveS();
+});
+$('ptbody').addEventListener('change', e => {
+  const c = e.target.closest('.pcard'); if(!c) return;
+  const p = S.plats[+c.dataset.i], k = e.target.dataset.k;
+  if(k === 'feeBase'){ p.feeBase = e.target.value; saveS(); }
+  if(k === 'ship'){ p.ship = e.target.value; if(p.ship === 'charge') ['s','m','l'].forEach(z => { if(p['r'+z]==null) p['r'+z] = p[z]; }); saveS(); renderSettings(); }
+});
+$('sPack').addEventListener('input', e => { S.packCost = num(e.target.value) || 0; saveS(); });
+$('sOther').addEventListener('input', e => { S.otherCost = num(e.target.value) || 0; saveS(); });
+$('sMuse').addEventListener('input', e => { S.muse = e.target.value.trim(); saveS(); });
+$('sUsd').addEventListener('input', e => { S.usd = num(e.target.value) || 150; saveS(); });
+$('btnResetPlat').addEventListener('click', () => { S.plats = clone(DEFAULT_PLATS); saveS(); renderSettings(); toast('初期値に戻しました'); });
+$('btnImportM1').addEventListener('click', () => { const o = fromMobile1(); if(!o) return; Object.assign(S, o); saveS(); renderSettings(); toast('モバイル1の設定を取り込みました'); });
+$('btnExport').addEventListener('click', async () => {
+  const ok = await copyText(JSON.stringify({items:I, market:M}, null, 1));
+  toast(ok ? `商品 ${I.length}件・相場 ${M.length}件をコピーしました` : 'コピーできませんでした');
+});
+$('btnWipe').addEventListener('click', e => {
+  const b = e.currentTarget;
+  if(!b.dataset.confirm){ b.dataset.confirm = '1'; b.textContent = 'もう一度で全削除'; setTimeout(() => { delete b.dataset.confirm; b.textContent = '履歴を全削除'; }, 3000); return; }
+  I = []; M = []; C = null; save(KI, I); save(KM, M); save(KC, null);
+  delete b.dataset.confirm; b.textContent = '履歴を全削除'; renderSettings(); renderList(); toast('履歴を削除しました');
+});
+
+// テスト用に読み取りと計算を外から呼べるようにする
+window.__mokari = {parseAnswer, money, results, question: (b, ex) => question(b, ex)};
+
+renderList();
+if('serviceWorker' in navigator && location.protocol === 'https:'){ navigator.serviceWorker.register('sw.js').catch(()=>{}); }
+})();
+</script>
+</body>
+</html>
