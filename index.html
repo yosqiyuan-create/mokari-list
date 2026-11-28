@@ -222,7 +222,7 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
     <h2>AI</h2>
     <label class="f" for="sMuse">「AI」ボタンで開く Muse のURL（アプリのURLスキームも可）</label>
     <input type="url" id="sMuse" autocapitalize="off" autocomplete="off">
-    <p class="muted">空欄にすると質問文のコピーだけ行います。</p>
+    <p class="muted">空欄にすると質問文のコピーだけ行います。質問をURLで受け取れるAIなら、URLの中に {q} と書くとそこに質問文を入れて開きます（例：https://example.com/?q={q}）。</p>
     <label class="f" for="sUsd">ドル表記だけの売値を円にするレート（1ドル＝）</label>
     <div class="yen"><input type="number" id="sUsd" inputmode="decimal"></div>
   </div>
@@ -292,7 +292,7 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
 <script>
 (function(){
 'use strict';
-const VERSION = '1.3.0';
+const VERSION = '1.4.0';
 // 保存キー（モバイル1と同じオリジンで動いても混ざらないよう別名）
 const KS = 'mokarilist.settings.v1', KI = 'mokarilist.items.v1', KM = 'mokarilist.market.v1', KC = 'mokarilist.search.v1';
 const M1S = 'mobile1.settings.v1';
@@ -398,21 +398,34 @@ async function copyText(t){
     const ok = document.execCommand('copy'); ta.setAttribute('readonly',''); ta.blur(); return ok;
   }catch(e){ return false; }
 }
-async function askAI(text){
+// コピーは同期で行う（iPhone は Muse を開くと画面が切り替わるので、開く前に確実にコピーを終える）
+function copySync(t){
+  let ok = false;
+  try{
+    const ta = $('aiText'); ta.value = t; ta.removeAttribute('readonly'); ta.focus(); ta.select(); ta.setSelectionRange(0, t.length);
+    ok = document.execCommand('copy'); ta.setAttribute('readonly',''); ta.blur();
+  }catch(e){}
+  try{ if(navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(t).catch(()=>{}); ok = ok || !!navigator.clipboard; }catch(e){}
+  return ok;
+}
+// URL に {q} があれば質問文を入れて開く（質問を受け取れるAI向け）
+function museLink(text){ const u = (S.muse||'').trim(); return u.includes('{q}') ? u.split('{q}').join(encodeURIComponent(text)) : u; }
+function askAI(text){
   $('aiText').value = text; lastQ = text; askedAt = Date.now();
-  const url = (S.muse||'').trim(), ao = $('aiOpen');
+  const url = museLink(text), ao = $('aiOpen'), prefill = (S.muse||'').includes('{q}');
   if(url){ ao.href = url; ao.hidden = false; } else ao.hidden = true;
-  $('aiModal').classList.add('on');
-  const ok = await copyText(text);
+  const ok = copySync(text);
   const st = $('aiStatus');
   if(ok){
     st.className = 'msg ok';
-    st.textContent = url ? 'コピーしました。開いた Muse に貼り付けて送ってください。回答は「AIの回答」欄に貼って「商品を読み取る」を押します。' : 'コピーしました。';
-    if(url){ try{ const w = window.open(url, '_blank'); if(!w) location.href = url; }catch(e){} }
+    st.innerHTML = prefill ? '<b>質問文を入れて Muse を開きました。</b>入っていなければ、入力欄を長押しして「ペースト」してください（コピー済みです）。'
+      : '<b>質問文はコピー済みです。</b>Muse の入力欄を長押しして「ペースト」→ 送信してください。Muse は質問を自動では入れられません。<br>回答が出たらコピーして、ここに戻って「貼り付けて読み取る」を押します。';
   } else {
     st.className = 'msg ng';
-    st.textContent = '自動コピーできませんでした。下の文章を長押し →「すべてを選択」→「コピー」してください。';
+    st.textContent = '自動コピーできませんでした。下の文章を長押し →「すべてを選択」→「コピー」してから、「Muse を開く」を押してください。';
   }
+  $('aiModal').classList.add('on');
+  if(ok && url){ try{ const w = window.open(url, '_blank'); if(!w && !/^https?:/i.test(url)) location.href = url; }catch(e){} }
 }
 $('aiCopy').addEventListener('click', async () => { toast(await copyText($('aiText').value) ? 'コピーしました' : '長押しでコピーしてください'); });
 $('aiClose').addEventListener('click', () => $('aiModal').classList.remove('on'));
