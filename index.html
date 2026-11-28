@@ -173,19 +173,7 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
 <main>
 <!-- ============ 探す ============ -->
 <section class="view on" id="v-find">
-  <details class="card guide" id="guide">
-    <summary><span class="nowlab" id="nowLab"></span><span class="tog">使い方を全部見る</span></summary>
-    <ol id="steps">
-      <li data-s="1"><b>金額帯を入れて「AI」を押す</b><span>質問文がコピーされ、Muse が開きます</span></li>
-      <li data-s="2"><b>Muse の入力欄を長押し →「ペースト」→ 送信</b><span>質問文は自動では入らないので、貼り付けてください</span></li>
-      <li data-s="3"><b>Muse の答えをコピーする</b><span>答えの下のコピーボタン、または長押しで全部コピー</span></li>
-      <li data-s="4"><b>このアプリに戻り「貼り付けて読み取る」を押す</b><span>答えから商品のリストを作ります</span></li>
-      <li data-s="5"><b>商品を押すと売り先ごとの儲けが出ます</b><span>もっと見たい時は「次の10個」を押して、また②から</span></li>
-    </ol>
-  </details>
-
   <div class="card">
-    <div class="stepno">① 条件を入れて AI を押す</div>
     <label class="f">金額帯</label>
     <div class="band">
       <div class="yen"><input type="number" id="bMin" inputmode="numeric" placeholder="下限" aria-label="金額帯の下限"></div>
@@ -194,15 +182,14 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
     </div>
     <label class="f" for="cat">カテゴリ（任意）</label>
     <input type="text" id="cat" autocomplete="off" placeholder="例：家電、ゲーム、アウトドア">
-    <button class="btn ai big" id="btnAI">AI（質問をコピーして Muse を開く）</button>
+    <button class="btn ai big" id="btnAI">AI</button>
     <div id="findMsg"></div>
   </div>
 
   <div class="card">
-    <div class="stepno" id="ansCard">④ Muse の答えをコピーしてから押す</div>
+    <h2 id="ansCard">AIの回答</h2>
     <button class="btn primary" id="btnPaste" style="width:100%;padding:15px;font-size:17px;margin-bottom:10px">貼り付けて読み取る</button>
-    <p class="muted" style="margin:0 0 8px">Muse でコピーした答えを、このボタン1つで下の欄に貼り付けて、商品リストにします。初回は iPhone が「ペースト」の確認を出すので許可してください。<br>うまくいかない時は、下の欄を長押しして「ペースト」でも同じです。</p>
-    <textarea id="ans" placeholder="ここに直接ペーストしても、自動で読み取ります"></textarea>
+    <textarea id="ans" placeholder="AIの回答"></textarea>
     <div class="btns" style="margin-top:8px">
       <button class="btn" id="btnClearAns">文章をクリア</button>
       <button class="btn" id="btnParse">欄の内容を読み取る</button>
@@ -211,7 +198,6 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
   </div>
 
   <div class="card" id="listCard" hidden>
-    <div class="stepno">⑤ 商品を押すと売り先ごとの儲けが出ます</div>
     <h2 id="listTitle">紹介された商品</h2>
     <div class="items" id="list"></div>
     <button class="btn ai big" id="btnNext" style="margin-bottom:0">次の10個</button>
@@ -323,7 +309,7 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
 <script>
 (function(){
 'use strict';
-const VERSION = '1.7.0';
+const VERSION = '1.8.0';
 // 保存キー（モバイル1と同じオリジンで動いても混ざらないよう別名）
 const KS = 'mokarilist.settings.v1', KI = 'mokarilist.items.v1', KM = 'mokarilist.market.v1', KC = 'mokarilist.search.v1';
 const M1S = 'mobile1.settings.v1';
@@ -449,8 +435,8 @@ function askAI(text){
   const st = $('aiStatus');
   if(ok){
     st.className = 'msg ok';
-    st.innerHTML = prefill ? '<b>質問文を入れて Muse を開きました。</b>入っていなければ、入力欄を長押しして「ペースト」してください（コピー済みです）。'
-      : '<b>質問文はコピー済みです。</b><br>② Muse の入力欄を長押し →「ペースト」→ 送信<br>③ Muse の答えをコピー<br>④ このアプリに戻って「貼り付けて読み取る」';
+    st.innerHTML = prefill ? 'コピーしました。'
+      : 'コピーしました。Muse に貼り付けてください。';
   } else {
     st.className = 'msg ng';
     st.textContent = '自動コピーできませんでした。下の文章を長押し →「すべてを選択」→「コピー」してから、「Muse を開く」を押してください。';
@@ -736,8 +722,7 @@ function itemBtn(it, no){
   </button>`;
 }
 let STEP = 1;
-const STEPLAB = ['', '今は ①：金額帯を入れて「AI」を押す', '今は ②③：Muse にペーストして送信 → 答えをコピー', '', '今は ④：戻って「貼り付けて読み取る」を押す', '今は ⑤：商品を押して儲けを見る／「次の10個」'];
-function setStep(n){ STEP = n; $('nowLab').textContent = STEPLAB[n] || ''; document.querySelectorAll('#steps li').forEach(li => { const k = +li.dataset.s; li.classList.toggle('now', n === 2 ? (k === 2 || k === 3) : k === n); li.classList.toggle('done', k < n); }); }
+function setStep(n){ STEP = n; }
 function renderList(){
   const its = curItems();
   $('listCard').hidden = !C || !its.length;
@@ -863,7 +848,7 @@ $('btnWipe').addEventListener('click', e => {
 // テスト用に読み取りと計算を外から呼べるようにする
 window.__mokari = {parseAnswer, money, results, question: (b, ex) => question(b, ex)};
 
-renderList(); setStep(curItems().length ? 5 : 1); if(!I.length) $('guide').open = true;
+renderList(); setStep(curItems().length ? 5 : 1);
 
 // ---------- 更新の確認（モバイル1と同じ仕組み：version.json の番号と比べる） ----------
 $('curVer').textContent = 'v' + VERSION;
