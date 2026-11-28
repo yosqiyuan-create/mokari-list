@@ -172,12 +172,11 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
   </div>
 
   <div class="card">
-    <h2>AIの回答</h2>
-    <textarea id="ans" placeholder="AIの回答をここに貼り付けてください"></textarea>
-    <div class="btns" style="margin-top:8px">
-      <button class="btn" id="btnPaste">貼り付け</button>
-      <button class="btn primary" id="btnParse">商品を読み取る</button>
-    </div>
+    <h2 id="ansCard">AIの回答</h2>
+    <button class="btn primary" id="btnPaste" style="width:100%;padding:15px;font-size:17px;margin-bottom:10px">貼り付けて読み取る</button>
+    <p class="muted" style="margin:0 0 8px">Muse で回答をコピーしてから押してください。初回は iPhone が「ペースト」の確認を出します。</p>
+    <textarea id="ans" placeholder="ここに直接ペーストしても、自動で読み取ります"></textarea>
+    <button class="btn" id="btnParse" style="width:100%;margin-top:8px">欄の内容を読み取る</button>
     <div id="parseMsg"></div>
   </div>
 
@@ -293,7 +292,7 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
 <script>
 (function(){
 'use strict';
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 // 保存キー（モバイル1と同じオリジンで動いても混ざらないよう別名）
 const KS = 'mokarilist.settings.v1', KI = 'mokarilist.items.v1', KM = 'mokarilist.market.v1', KC = 'mokarilist.search.v1';
 const M1S = 'mobile1.settings.v1';
@@ -404,7 +403,7 @@ async function copyText(t){
   }catch(e){ return false; }
 }
 async function askAI(text){
-  $('aiText').value = text;
+  $('aiText').value = text; lastQ = text; askedAt = Date.now();
   const url = (S.muse||'').trim(), ao = $('aiOpen');
   if(url){ ao.href = url; ao.hidden = false; } else ao.hidden = true;
   $('aiModal').classList.add('on');
@@ -592,9 +591,22 @@ function parseAnswer(text){
   return list;
 }
 
+// 貼り付けて読み取る：クリップボードの回答を欄に入れ、そのまま商品を読み取る
+let lastQ = '';
 $('btnPaste').addEventListener('click', async () => {
-  try{ const t = await navigator.clipboard.readText(); if(t){ $('ans').value = t; F.ans = t; save('mokarilist.draft.v1', F); toast('貼り付けました'); return; } }catch(e){}
-  $('ans').focus(); toast('欄を長押しして「ペースト」してください');
+  let t = '';
+  try{ t = await navigator.clipboard.readText(); }catch(e){}
+  if(!t || !t.trim()){ $('ans').focus(); msg('parseMsg','ng','クリップボードを読めませんでした。欄を長押しして「ペースト」してください（ペーストすると自動で読み取ります）。'); return; }
+  if(lastQ && t.trim() === lastQ.trim()){ msg('parseMsg','ng','コピーされているのは質問文のままです。Muse で回答をコピーしてから、もう一度押してください。'); return; }
+  $('ans').value = t; F.ans = t; save('mokarilist.draft.v1', F);
+  $('btnParse').click();
+});
+// 欄に直接ペーストした時も自動で読み取る
+$('ans').addEventListener('paste', () => { setTimeout(() => { const v = $('ans').value; F.ans = v; save('mokarilist.draft.v1', F); if(v.trim()) $('btnParse').click(); }, 50); });
+// Muse から戻ってきたら回答欄を見せる
+let askedAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if(!document.hidden && askedAt && Date.now() - askedAt < 30*60e3){ $('aiModal').classList.remove('on'); $('ansCard').scrollIntoView({block:'start'}); window.scrollBy(0, -70); }
 });
 $('btnParse').addEventListener('click', () => {
   const text = $('ans').value;
@@ -630,7 +642,7 @@ $('btnParse').addEventListener('click', () => {
   if(dup) h += `<br>既に表示した商品と同じ ${dup}個は省きました。`;
   if(ng.length) h += `<br>宝石・時計なので外しました：${ng.map(esc).join('、')}`;
   msg('parseMsg', added ? 'ok' : 'ng', h);
-  if(added){ $('ans').value = ''; F.ans = ''; save('mokarilist.draft.v1', F); }
+  if(added){ $('ans').value = ''; F.ans = ''; save('mokarilist.draft.v1', F); askedAt = 0; }
   renderList();
   if(added) $('listCard').scrollIntoView({behavior:'smooth', block:'start'});
 });
