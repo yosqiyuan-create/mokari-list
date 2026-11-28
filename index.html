@@ -42,6 +42,7 @@ header{
 }
 header h1{font-size:18px;margin:0;font-weight:700;letter-spacing:.02em}
 header .sub{font-size:12px;opacity:.75}
+header .by{font-size:13px;font-weight:500;opacity:.85}
 header .ver{font-size:11px;font-weight:600;opacity:.75;border:1px solid #6ee7b7;border-radius:6px;padding:1px 5px;vertical-align:2px}
 main{max-width:640px;margin:0 auto;padding:12px 16px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
@@ -143,12 +144,16 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
 .toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#111827;color:#fff;padding:10px 16px;border-radius:999px;font-size:14px;z-index:30;opacity:0;transition:opacity .2s;pointer-events:none}
 .toast.on{opacity:.95}
 [hidden]{display:none!important}
+#updBar{position:sticky;top:calc(env(safe-area-inset-top) + 58px);z-index:4;display:flex;align-items:center;justify-content:space-between;gap:10px;
+  background:var(--accent);color:#fff;padding:10px 16px;font-size:14px;font-weight:600}
+#updBar button{flex:none;border:0;border-radius:10px;background:#fff;color:var(--accent);font-weight:800;font-size:15px;padding:8px 16px}
 </style>
 </head>
 <body>
 <header>
-  <div><h1>儲かリスト <span class="ver" id="verTag"></span></h1><div class="sub">AIに聞く仕入れ候補</div></div>
+  <div><h1>儲かリスト <span class="by">by Urushihara</span> <span class="ver" id="verTag"></span></h1><div class="sub">AIに聞く仕入れ候補</div></div>
 </header>
+<div id="updBar" hidden><span id="updMsg">新しいバージョンがあります</span><button type="button" id="btnUpdate">更新</button></div>
 
 <main>
 <!-- ============ 探す ============ -->
@@ -224,6 +229,15 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
   </div>
 
   <div class="card">
+    <h2>バージョン</h2>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <span>現在 <b id="curVer"></b></span>
+      <button class="btn small" id="btnCheckUpd">更新を確認</button>
+    </div>
+    <p class="muted" id="updNote"></p>
+  </div>
+
+  <div class="card">
     <h2>データ</h2>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       <button class="btn small" id="btnExport">書き出し（コピー）</button>
@@ -279,7 +293,7 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
 <script>
 (function(){
 'use strict';
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 // 保存キー（モバイル1と同じオリジンで動いても混ざらないよう別名）
 const KS = 'mokarilist.settings.v1', KI = 'mokarilist.items.v1', KM = 'mokarilist.market.v1', KC = 'mokarilist.search.v1';
 const M1S = 'mobile1.settings.v1';
@@ -780,7 +794,41 @@ $('btnWipe').addEventListener('click', e => {
 window.__mokari = {parseAnswer, money, results, question: (b, ex) => question(b, ex)};
 
 renderList();
-if('serviceWorker' in navigator && location.protocol === 'https:'){ navigator.serviceWorker.register('sw.js').catch(()=>{}); }
+
+// ---------- 更新の確認（モバイル1と同じ仕組み：version.json の番号と比べる） ----------
+$('curVer').textContent = 'v' + VERSION;
+const verGT = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
+  for(let i=0;i<3;i++){ if((x[i]||0) !== (y[i]||0)) return (x[i]||0) > (y[i]||0); } return false; };
+let swReg = null, lastCheck = 0;
+async function checkUpdate(manual){
+  if(location.protocol === 'file:') return;
+  lastCheck = Date.now();
+  try{
+    const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'});
+    if(!r.ok) throw new Error(r.status);
+    const v = (await r.json()).version;
+    if(swReg) swReg.update().catch(()=>{});
+    if(verGT(v, VERSION)){
+      $('updMsg').textContent = '新しいバージョン v' + v + ' があります'; $('updBar').hidden = false;
+      $('updNote').textContent = 'v' + v + ' に更新できます。';
+    } else {
+      $('updBar').hidden = true; $('updNote').textContent = '最新版です。';
+      if(manual) toast('最新版です');
+    }
+  }catch(e){ if(manual){ $('updNote').textContent = '確認できませんでした（圏外など）。'; toast('確認できませんでした'); } }
+}
+async function doUpdate(){
+  const b = $('btnUpdate'); b.disabled = true; b.textContent = '更新中…';
+  try{ if(swReg){ await swReg.update(); if(swReg.waiting) swReg.waiting.postMessage('skipWaiting'); } }catch(e){}
+  try{ const ks = await caches.keys(); await Promise.all(ks.filter(k => k.startsWith('mokarilist-')).map(k => caches.delete(k))); }catch(e){}
+  location.reload();
+}
+$('btnUpdate').addEventListener('click', doUpdate);
+$('btnCheckUpd').addEventListener('click', () => checkUpdate(true));
+document.addEventListener('visibilitychange', () => { if(!document.hidden && Date.now() - lastCheck > 60e3) checkUpdate(false); });
+if('serviceWorker' in navigator && location.protocol !== 'file:'){
+  navigator.serviceWorker.register('sw.js').then(r => { swReg = r; }).catch(()=>{}).finally(() => checkUpdate(false));
+} else checkUpdate(false);
 })();
 </script>
 </body>
