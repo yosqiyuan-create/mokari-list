@@ -292,7 +292,7 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
 <script>
 (function(){
 'use strict';
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 // 保存キー（モバイル1と同じオリジンで動いても混ざらないよう別名）
 const KS = 'mokarilist.settings.v1', KI = 'mokarilist.items.v1', KM = 'mokarilist.market.v1', KC = 'mokarilist.search.v1';
 const M1S = 'mobile1.settings.v1';
@@ -307,8 +307,6 @@ const DEFAULT_PLATS = [
 const FEEBASE = {total:'送料込みの総額', item:'商品代金だけ'};
 const SHIP = {self:'送料込み（自分が払う）', buyer:'買い手負担（着払いなど）', charge:'送料を別途もらう'};
 const DEFAULT_SETTINGS = {packCost:0, otherCost:0, muse:'https://muse.ai', usd:150, plats:DEFAULT_PLATS};
-// 宝石・時計は扱わない
-const NG = /宝石|ジュエリー|ジュエル|jewel|ダイヤモンド|貴金属|金地金|プラチナ|指輪|婚約|ネックレス|ペンダント|ピアス|イヤリング|ブレスレット|バングル|ブローチ|真珠|パール|ルビー|サファイア|エメラルド|時計|ウォッチ|watch|クロノグラフ|ロレックス|rolex|オメガ|omega|タグホイヤー|g-?shock|ジーショック/i;
 
 // ---------- storage (never throw) ----------
 function load(k, fb){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : fb; }catch(e){ return fb; } }
@@ -362,7 +360,6 @@ function readBand(){
   const a = num(F.min), b = num(F.max), cat = (F.cat||'').trim();
   if(!isFinite(a) || !isFinite(b) || a < 0 || b <= 0) return {err:'金額帯の下限と上限を入れてください。'};
   if(a > b) return {err:'下限が上限より大きくなっています。'};
-  if(cat && NG.test(cat)) return {err:'宝石・時計は扱わないので、別のカテゴリにしてください。'};
   return {min:Math.round(a), max:Math.round(b), cat};
 }
 const Y = n => Number(n).toLocaleString('ja-JP');
@@ -374,7 +371,6 @@ function rulesText(){
 }
 function formatText(){
   return [
-    '宝石・時計（腕時計・スマートウォッチを含む）は除いてください。',
     '回答は表を使わず、1商品ずつ次の形式で書いてください。金額は円で書いてください。',
     '【1】商品名：',
     '型番：',
@@ -594,11 +590,24 @@ function parseAnswer(text){
 // 貼り付けて読み取る：クリップボードの回答を欄に入れ、そのまま商品を読み取る
 let lastQ = '';
 $('btnPaste').addEventListener('click', async () => {
-  let t = '';
-  try{ t = await navigator.clipboard.readText(); }catch(e){}
-  if(!t || !t.trim()){ $('ans').focus(); msg('parseMsg','ng','クリップボードを読めませんでした。欄を長押しして「ペースト」してください（ペーストすると自動で読み取ります）。'); return; }
-  if(lastQ && t.trim() === lastQ.trim()){ msg('parseMsg','ng','コピーされているのは質問文のままです。Muse で回答をコピーしてから、もう一度押してください。'); return; }
+  // 1) クリップボードを実際に読む（readText → だめなら read() の text/plain）
+  let t = null, why = '';
+  const cb = navigator.clipboard;
+  if(!cb){ why = window.isSecureContext ? 'この画面ではクリップボードが使えません' : 'https で開いていないためクリップボードが使えません'; }
+  else {
+    try{ if(cb.readText) t = await cb.readText(); }catch(e){ why = (e && e.name) || 'error'; }
+    if(t == null && cb.read){
+      try{ const items = await cb.read(); for(const it of items){ if(it.types.includes('text/plain')){ t = await (await it.getType('text/plain')).text(); break; } } }catch(e){ why = why || (e && e.name) || 'error'; }
+    }
+  }
+  // 2) 読めなかった時だけ案内を出す
+  if(t == null){ $('ans').focus(); msg('parseMsg','ng','クリップボードを読めませんでした' + (why ? '（' + esc(why) + '）' : '') + '。欄を長押しして「ペースト」してください（ペーストすると自動で読み取ります）。'); return; }
+  // 3) 取れた文章を欄に入れる
   $('ans').value = t; F.ans = t; save('mokarilist.draft.v1', F);
+  // 4) 今あるチェック
+  if(!t.trim()){ msg('parseMsg','ng','クリップボードが空でした。Muse で回答をコピーしてから、もう一度押してください。'); return; }
+  if(lastQ && t.trim() === lastQ.trim()){ msg('parseMsg','ng','コピーされているのは質問文のままです。Muse で回答をコピーしてから、もう一度押してください。'); return; }
+  // 5) 読み取りを実行
   $('btnParse').click();
 });
 // 欄に直接ペーストした時も自動で読み取る
@@ -619,9 +628,8 @@ $('btnParse').addEventListener('click', () => {
   if(!found.length){ msg('parseMsg','ng','商品を読み取れませんでした。回答が「【1】商品名：…」のように番号付きで並んでいるか確認してください。'); return; }
   const have = new Set(curItems().map(x => norm(x.name)));
   const round = C.round || 1, now = new Date().toISOString();
-  let added = 0, dup = 0; const ng = [];
+  let added = 0, dup = 0;
   found.forEach(f => {
-    if(NG.test(f.name + ' ' + f.category)){ ng.push(f.name); return; }
     const k = norm(f.name);
     if(!k || have.has(k)){ dup++; return; }
     have.add(k);
@@ -640,7 +648,6 @@ $('btnParse').addEventListener('click', () => {
   save(KI, I);
   let h = added ? `${added}個の商品を読み取りました。` : '新しい商品はありませんでした。';
   if(dup) h += `<br>既に表示した商品と同じ ${dup}個は省きました。`;
-  if(ng.length) h += `<br>宝石・時計なので外しました：${ng.map(esc).join('、')}`;
   msg('parseMsg', added ? 'ok' : 'ng', h);
   if(added){ $('ans').value = ''; F.ans = ''; save('mokarilist.draft.v1', F); askedAt = 0; }
   renderList();
