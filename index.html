@@ -100,6 +100,20 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--accent);outline-
 .round{font-size:12px;color:var(--muted);margin:12px 0 6px;font-weight:600}
 .round:first-child{margin-top:0}
 #btnNext{white-space:normal;line-height:1.3}
+.stepno{font-size:14px;font-weight:800;color:var(--accent);margin-bottom:8px}
+.guide ol{margin:0;padding:0;list-style:none;counter-reset:st;display:grid;gap:6px}
+.guide li{counter-increment:st;display:grid;grid-template-columns:28px minmax(0,1fr);column-gap:8px;padding:8px;border-radius:10px;border:1px solid transparent;color:var(--muted)}
+.guide li::before{content:counter(st);grid-row:span 2;width:26px;height:26px;border-radius:13px;background:var(--line);color:var(--text);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px}
+.guide li b{font-size:14px;color:var(--text)} .guide li span{font-size:12px}
+.guide li.now{border-color:var(--accent);background:var(--pos-bg)}
+.guide li.now::before{background:var(--accent);color:#fff}
+.guide li.done{opacity:.55}
+.guide summary{list-style:none;cursor:pointer;display:flex;flex-direction:column;gap:4px}
+.guide summary::-webkit-details-marker{display:none}
+.guide .nowlab{font-weight:800;font-size:15px;color:var(--accent)}
+.guide .tog{font-size:12px;color:var(--muted);text-decoration:underline}
+.guide[open] .tog{display:none}
+.guide[open] summary{margin-bottom:8px}
 
 /* 売り先別 */
 .plat{border-top:1px solid var(--line);padding:10px 0}
@@ -159,7 +173,19 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
 <main>
 <!-- ============ 探す ============ -->
 <section class="view on" id="v-find">
+  <details class="card guide" id="guide">
+    <summary><span class="nowlab" id="nowLab"></span><span class="tog">使い方を全部見る</span></summary>
+    <ol id="steps">
+      <li data-s="1"><b>金額帯を入れて「AI」を押す</b><span>質問文がコピーされ、Muse が開きます</span></li>
+      <li data-s="2"><b>Muse の入力欄を長押し →「ペースト」→ 送信</b><span>質問文は自動では入らないので、貼り付けてください</span></li>
+      <li data-s="3"><b>Muse の答えをコピーする</b><span>答えの下のコピーボタン、または長押しで全部コピー</span></li>
+      <li data-s="4"><b>このアプリに戻り「貼り付けて読み取る」を押す</b><span>答えから商品のリストを作ります</span></li>
+      <li data-s="5"><b>商品を押すと売り先ごとの儲けが出ます</b><span>もっと見たい時は「次の10個」を押して、また②から</span></li>
+    </ol>
+  </details>
+
   <div class="card">
+    <div class="stepno">① 条件を入れて AI を押す</div>
     <label class="f">金額帯</label>
     <div class="band">
       <div class="yen"><input type="number" id="bMin" inputmode="numeric" placeholder="下限" aria-label="金額帯の下限"></div>
@@ -168,23 +194,27 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
     </div>
     <label class="f" for="cat">カテゴリ（任意）</label>
     <input type="text" id="cat" autocomplete="off" placeholder="例：家電、ゲーム、アウトドア">
-    <button class="btn ai big" id="btnAI">AI</button>
+    <button class="btn ai big" id="btnAI">AI（質問をコピーして Muse を開く）</button>
     <div id="findMsg"></div>
   </div>
 
   <div class="card">
-    <h2 id="ansCard">AIの回答</h2>
+    <div class="stepno" id="ansCard">④ Muse の答えをコピーしてから押す</div>
     <button class="btn primary" id="btnPaste" style="width:100%;padding:15px;font-size:17px;margin-bottom:10px">貼り付けて読み取る</button>
-    <p class="muted" style="margin:0 0 8px">Muse で回答をコピーしてから押してください。初回は iPhone が「ペースト」の確認を出します。</p>
+    <p class="muted" style="margin:0 0 8px">Muse でコピーした答えを、このボタン1つで下の欄に貼り付けて、商品リストにします。初回は iPhone が「ペースト」の確認を出すので許可してください。<br>うまくいかない時は、下の欄を長押しして「ペースト」でも同じです。</p>
     <textarea id="ans" placeholder="ここに直接ペーストしても、自動で読み取ります"></textarea>
-    <button class="btn" id="btnParse" style="width:100%;margin-top:8px">欄の内容を読み取る</button>
+    <div class="btns" style="margin-top:8px">
+      <button class="btn" id="btnClearAns">文章をクリア</button>
+      <button class="btn" id="btnParse">欄の内容を読み取る</button>
+    </div>
     <div id="parseMsg"></div>
   </div>
 
   <div class="card" id="listCard" hidden>
+    <div class="stepno">⑤ 商品を押すと売り先ごとの儲けが出ます</div>
     <h2 id="listTitle">紹介された商品</h2>
     <div class="items" id="list"></div>
-    <button class="btn ai big" id="btnNext">次の10個</button>
+    <button class="btn ai big" id="btnNext" style="margin-bottom:0">次の10個</button>
     <button class="btn small" id="btnNew" style="margin-top:10px">新しい条件で探し直す</button>
   </div>
 </section>
@@ -293,7 +323,7 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
 <script>
 (function(){
 'use strict';
-const VERSION = '1.5.0';
+const VERSION = '1.7.0';
 // 保存キー（モバイル1と同じオリジンで動いても混ざらないよう別名）
 const KS = 'mokarilist.settings.v1', KI = 'mokarilist.items.v1', KM = 'mokarilist.market.v1', KC = 'mokarilist.search.v1';
 const M1S = 'mobile1.settings.v1';
@@ -420,12 +450,12 @@ function askAI(text){
   if(ok){
     st.className = 'msg ok';
     st.innerHTML = prefill ? '<b>質問文を入れて Muse を開きました。</b>入っていなければ、入力欄を長押しして「ペースト」してください（コピー済みです）。'
-      : '<b>質問文はコピー済みです。</b>Muse の入力欄を長押しして「ペースト」→ 送信してください。Muse は質問を自動では入れられません。<br>回答が出たらコピーして、ここに戻って「貼り付けて読み取る」を押します。';
+      : '<b>質問文はコピー済みです。</b><br>② Muse の入力欄を長押し →「ペースト」→ 送信<br>③ Muse の答えをコピー<br>④ このアプリに戻って「貼り付けて読み取る」';
   } else {
     st.className = 'msg ng';
     st.textContent = '自動コピーできませんでした。下の文章を長押し →「すべてを選択」→「コピー」してから、「Muse を開く」を押してください。';
   }
-  $('aiModal').classList.add('on');
+  $('aiModal').classList.add('on'); setStep(2);
   if(ok && url){ try{ const w = window.open(url, '_blank'); if(!w && !/^https?:/i.test(url)) location.href = url; }catch(e){} }
 }
 $('aiCopy').addEventListener('click', async () => { toast(await copyText($('aiText').value) ? 'コピーしました' : '長押しでコピーしてください'); });
@@ -447,7 +477,7 @@ $('btnNext').addEventListener('click', () => {
   C.round = (Math.max(0, ...curItems().map(x => x.round||1))) + 1; save(KC, C);
   askAI(question(C, curItems().slice().reverse().map(x => x.name + (x.model && !x.name.includes(x.model) ? '（' + x.model + '）' : ''))));
 });
-$('btnNew').addEventListener('click', () => { C = null; save(KC, null); renderList(); $('bMin').focus(); window.scrollTo(0,0); });
+$('btnNew').addEventListener('click', () => { C = null; save(KC, null); renderList(); setStep(1); $('bMin').focus(); window.scrollTo(0,0); });
 
 // ---------- 回答の読み取り ----------
 const CIRC = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳';
@@ -624,12 +654,14 @@ $('btnPaste').addEventListener('click', async () => {
   // 5) 読み取りを実行
   $('btnParse').click();
 });
+// 回答欄の文章だけを消す（商品リストや履歴は消さない）
+$('btnClearAns').addEventListener('click', () => { $('ans').value = ''; F.ans = ''; save('mokarilist.draft.v1', F); msg('parseMsg'); toast('文章を消しました'); });
 // 欄に直接ペーストした時も自動で読み取る
 $('ans').addEventListener('paste', () => { setTimeout(() => { const v = $('ans').value; F.ans = v; save('mokarilist.draft.v1', F); if(v.trim()) $('btnParse').click(); }, 50); });
 // Muse から戻ってきたら回答欄を見せる
 let askedAt = 0;
 document.addEventListener('visibilitychange', () => {
-  if(!document.hidden && askedAt && Date.now() - askedAt < 30*60e3){ $('aiModal').classList.remove('on'); $('ansCard').scrollIntoView({block:'start'}); window.scrollBy(0, -70); }
+  if(!document.hidden && askedAt && Date.now() - askedAt < 30*60e3){ $('aiModal').classList.remove('on'); setStep(4); $('ansCard').scrollIntoView({block:'start'}); window.scrollBy(0, -70); }
 });
 $('btnParse').addEventListener('click', () => {
   const text = $('ans').value;
@@ -663,7 +695,7 @@ $('btnParse').addEventListener('click', () => {
   let h = added ? `${added}個の商品を読み取りました。` : '新しい商品はありませんでした。';
   if(dup) h += `<br>既に表示した商品と同じ ${dup}個は省きました。`;
   msg('parseMsg', added ? 'ok' : 'ng', h);
-  if(added){ $('ans').value = ''; F.ans = ''; save('mokarilist.draft.v1', F); askedAt = 0; }
+  if(added){ $('ans').value = ''; F.ans = ''; save('mokarilist.draft.v1', F); askedAt = 0; setStep(5); }
   renderList();
   if(added){ const el = $('round-' + round) || $('listCard'); el.scrollIntoView({behavior:'smooth', block:'start'}); setTimeout(() => window.scrollBy(0, -70), 400); }
 });
@@ -703,6 +735,9 @@ function itemBtn(it, no){
     ${b ? `<span class="best ${b.profit < 0 ? 'neg' : ''}">最大 ${yen(b.profit)}（${esc(b.p.name)}）</span>` : ''}</div>
   </button>`;
 }
+let STEP = 1;
+const STEPLAB = ['', '今は ①：金額帯を入れて「AI」を押す', '今は ②③：Muse にペーストして送信 → 答えをコピー', '', '今は ④：戻って「貼り付けて読み取る」を押す', '今は ⑤：商品を押して儲けを見る／「次の10個」'];
+function setStep(n){ STEP = n; $('nowLab').textContent = STEPLAB[n] || ''; document.querySelectorAll('#steps li').forEach(li => { const k = +li.dataset.s; li.classList.toggle('now', n === 2 ? (k === 2 || k === 3) : k === n); li.classList.toggle('done', k < n); }); }
 function renderList(){
   const its = curItems();
   $('listCard').hidden = !C || !its.length;
@@ -828,7 +863,7 @@ $('btnWipe').addEventListener('click', e => {
 // テスト用に読み取りと計算を外から呼べるようにする
 window.__mokari = {parseAnswer, money, results, question: (b, ex) => question(b, ex)};
 
-renderList();
+renderList(); setStep(curItems().length ? 5 : 1); if(!I.length) $('guide').open = true;
 
 // ---------- 更新の確認（モバイル1と同じ仕組み：version.json の番号と比べる） ----------
 $('curVer').textContent = 'v' + VERSION;
