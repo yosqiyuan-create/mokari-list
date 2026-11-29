@@ -99,6 +99,14 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--accent);outline-
 .item .pr .best.neg{color:var(--neg)}
 .round{font-size:12px;color:var(--muted);margin:12px 0 6px;font-weight:600}
 .round:first-child{margin-top:0}
+.chips{display:flex;gap:6px;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:2px;margin-bottom:10px}
+#recentCats{margin:8px 0 0}
+.chips button{flex:none;padding:8px 12px;border-radius:999px;border:1px solid var(--line);background:var(--input);color:var(--text);font-size:14px;font-weight:600;white-space:nowrap}
+.chips button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.item .bestline{margin-top:6px;font-size:13px;padding:5px 8px;border-radius:8px;background:var(--pos-bg);color:var(--pos)}
+.item .bestline.neg{background:var(--warn-bg);color:var(--neg)}
+.item .bestline b{font-size:15px}
+.item .bestline .tag{font-size:11px;font-weight:700;border:1px solid currentColor;border-radius:6px;padding:0 4px;margin-right:6px}
 #btnNext{white-space:normal;line-height:1.3}
 .stepno{font-size:14px;font-weight:800;color:var(--accent);margin-bottom:8px}
 .guide ol{margin:0;padding:0;list-style:none;counter-reset:st;display:grid;gap:6px}
@@ -173,7 +181,8 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
 <main>
 <!-- ============ 探す ============ -->
 <section class="view on" id="v-find">
-  <div class="card">
+  <div class="card" id="findCard">
+    <div class="chips" id="presets"></div>
     <label class="f">金額帯</label>
     <div class="band">
       <div class="yen"><input type="number" id="bMin" inputmode="numeric" placeholder="下限" aria-label="金額帯の下限"></div>
@@ -182,6 +191,7 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
     </div>
     <label class="f" for="cat">カテゴリ（任意）</label>
     <input type="text" id="cat" autocomplete="off" placeholder="例：家電、ゲーム、アウトドア">
+    <div class="chips" id="recentCats" hidden></div>
     <button class="btn ai big" id="btnAI">AI</button>
     <div id="findMsg"></div>
   </div>
@@ -190,9 +200,9 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
     <h2 id="ansCard">AIの回答</h2>
     <button class="btn primary" id="btnPaste" style="width:100%;padding:15px;font-size:17px;margin-bottom:10px">貼り付けて読み取る</button>
     <textarea id="ans" placeholder="AIの回答"></textarea>
-    <div class="btns" style="margin-top:8px">
-      <button class="btn" id="btnClearAns">文章をクリア</button>
-      <button class="btn" id="btnParse">欄の内容を読み取る</button>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+      <button class="btn small" id="btnClearAns">文章をクリア</button>
+      <button class="btn small" id="btnParse">欄の内容を読み取る</button>
     </div>
     <div id="parseMsg"></div>
   </div>
@@ -276,10 +286,10 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
     <h3>AI への質問文</h3>
     <div class="msg" id="aiStatus"></div>
     <textarea id="aiText" readonly style="margin-top:8px"></textarea>
-    <div class="btns" style="margin-top:10px">
-      <button class="btn" id="aiCopy">もう一度コピー</button>
-      <a class="btn ai" id="aiOpen" href="#" target="_blank" rel="noopener">Muse を開く</a>
-      <button class="btn wide" id="aiClose">閉じる</button>
+    <a class="btn ai big" id="aiOpen" href="#" target="_blank" rel="noopener">Muse を開く</a>
+    <div class="btns" style="margin-top:8px">
+      <button class="btn small" id="aiCopy">もう一度コピー</button>
+      <button class="btn small" id="aiClose">閉じる</button>
     </div>
   </div>
 </div>
@@ -309,7 +319,7 @@ nav.tabs button.on{color:var(--accent);font-weight:700}
 <script>
 (function(){
 'use strict';
-const VERSION = '1.8.0';
+const VERSION = '1.9.0';
 // 保存キー（モバイル1と同じオリジンで動いても混ざらないよう別名）
 const KS = 'mokarilist.settings.v1', KI = 'mokarilist.items.v1', KM = 'mokarilist.market.v1', KC = 'mokarilist.search.v1';
 const M1S = 'mobile1.settings.v1';
@@ -369,17 +379,46 @@ document.querySelectorAll('nav.tabs button').forEach(b => b.addEventListener('cl
 }));
 
 // ---------- 入力欄 ----------
-const F = Object.assign({min:'', max:'', cat:'', ans:''}, load('mokarilist.draft.v1', {}));
+const F = Object.assign({min:'', max:'', cat:'', ans:'', preset:-1}, load('mokarilist.draft.v1', {}));
 $('bMin').value = F.min; $('bMax').value = F.max; $('cat').value = F.cat; $('ans').value = F.ans;
-[['bMin','min'],['bMax','max'],['cat','cat'],['ans','ans']].forEach(([id,k]) => $(id).addEventListener('input', e => { F[k] = e.target.value; save('mokarilist.draft.v1', F); }));
-
-function readBand(){
-  const a = num(F.min), b = num(F.max), cat = (F.cat||'').trim();
-  if(!isFinite(a) || !isFinite(b) || a < 0 || b <= 0) return {err:'金額帯の下限と上限を入れてください。'};
-  if(a > b) return {err:'下限が上限より大きくなっています。'};
-  return {min:Math.round(a), max:Math.round(b), cat};
+[['bMin','min'],['bMax','max'],['cat','cat'],['ans','ans']].forEach(([id,k]) => $(id).addEventListener('input', e => { F[k] = e.target.value; if(k === 'min' || k === 'max'){ F.preset = -1; renderPresets(); } save('mokarilist.draft.v1', F); }));
+// よく使う金額帯
+const PRESETS = [[0,2000],[2000,5000],[5000,10000],[10000,20000],[20000,50000]];
+function renderPresets(){
+  $('presets').innerHTML = PRESETS.map(([a,b], i) => `<button type="button" data-i="${i}" class="${F.preset === i ? 'on' : ''}" aria-pressed="${F.preset === i}">${a ? Y(a) : ''}〜${Y(b)}円</button>`).join('');
 }
+$('presets').addEventListener('click', e => {
+  const b = e.target.closest('button'); if(!b) return;
+  const i = +b.dataset.i, [a, z] = PRESETS[i];
+  F.min = String(a); F.max = String(z); F.preset = i; $('bMin').value = F.min; $('bMax').value = F.max;
+  save('mokarilist.draft.v1', F); renderPresets(); msg('findMsg');
+});
+// 最近使ったカテゴリ（最大5つ）
+const KCAT = 'mokarilist.cats.v1';
+let RC = load(KCAT, []); if(!Array.isArray(RC)) RC = [];
+function renderCats(){
+  const el = $('recentCats'); el.hidden = !RC.length;
+  el.innerHTML = RC.map(c => `<button type="button" data-c="${esc(c)}">${esc(c)}</button>`).join('');
+}
+function addCat(c){ c = (c||'').trim(); if(!c) return; RC = [c, ...RC.filter(x => x !== c)].slice(0, 5); save(KCAT, RC); renderCats(); }
+$('recentCats').addEventListener('click', e => { const b = e.target.closest('button'); if(!b) return; $('cat').value = b.dataset.c; F.cat = b.dataset.c; save('mokarilist.draft.v1', F); });
+
 const Y = n => Number(n).toLocaleString('ja-JP');
+function readBand(){
+  let a = num(F.min), b = num(F.max); const cat = (F.cat||'').trim();
+  a = isFinite(a) && a > 0 ? Math.round(a) : null; b = isFinite(b) && b > 0 ? Math.round(b) : null;
+  if(a == null && b == null) return {err:'金額帯の下限か上限を入れてください。'};
+  if(a != null && b != null && a > b) return {err:'下限が上限より大きくなっています。'};
+  return {min:a, max:b, cat};
+}
+// 金額帯の文字：両方「a円〜b円」、下限だけ「a円以上」、上限だけ「b円以下」
+function bandText(a, b){
+  a = num(a) > 0 ? num(a) : null; b = num(b) > 0 ? num(b) : null;
+  if(a != null && b != null) return Y(a) + '円〜' + Y(b) + '円';
+  if(a != null) return Y(a) + '円以上';
+  if(b != null) return Y(b) + '円以下';
+  return '';
+}
 function onPlats(){ return S.plats.filter(p => p.on); }
 function rulesText(){
   const ps = onPlats();
@@ -399,7 +438,7 @@ function formatText(){
   ].join('\n');
 }
 function question(b, exclude){
-  const lines = ['今販売されている物の中から、' + Y(b.min) + '円〜' + Y(b.max) + '円の金額帯で、売れ易くて利益が出る物を10個教えてください。各商品に、買える場所の目安、売り先ごとの想定売値と手取り利益も付けてください。'];
+  const lines = ['今販売されている物の中から、' + bandText(b.min, b.max) + 'の金額帯で、売れ易くて利益が出る物を10個教えてください。各商品に、買える場所の目安、売り先ごとの想定売値と手取り利益も付けてください。'];
   if(b.cat) lines.push('カテゴリは「' + b.cat + '」に限ります。');
   if(exclude && exclude.length) lines.push('次の商品は既に紹介済みなので、これらと重ならない次の10個にしてください：' + exclude.join('、'));
   lines.push(rulesText());
@@ -448,12 +487,12 @@ $('aiCopy').addEventListener('click', async () => { toast(await copyText($('aiTe
 $('aiClose').addEventListener('click', () => $('aiModal').classList.remove('on'));
 $('aiModal').addEventListener('click', e => { if(e.target.id==='aiModal') $('aiModal').classList.remove('on'); });
 
-function sameSearch(b){ return C && C.min === b.min && C.max === b.max && (C.cat||'') === (b.cat||''); }
+function sameSearch(b){ return C && (C.min||null) === b.min && (C.max||null) === b.max && (C.cat||'') === (b.cat||''); }
 function curItems(){ return C ? I.filter(x => x.sid === C.id) : []; }
 $('btnAI').addEventListener('click', () => {
   const b = readBand();
   if(b.err){ msg('findMsg','ng', esc(b.err)); return; }
-  msg('findMsg');
+  msg('findMsg'); addCat(b.cat);
   if(!sameSearch(b)){ C = {id:uid(), min:b.min, max:b.max, cat:b.cat, round:1, date:new Date().toISOString()}; save(KC, C); renderList(); }
   else { C.round = curItems().length ? Math.max(...curItems().map(x => x.round||1)) + 1 : 1; save(KC, C); }
   askAI(question(b, curItems().map(x => x.name)));
@@ -463,7 +502,7 @@ $('btnNext').addEventListener('click', () => {
   C.round = (Math.max(0, ...curItems().map(x => x.round||1))) + 1; save(KC, C);
   askAI(question(C, curItems().slice().reverse().map(x => x.name + (x.model && !x.name.includes(x.model) ? '（' + x.model + '）' : ''))));
 });
-$('btnNew').addEventListener('click', () => { C = null; save(KC, null); renderList(); setStep(1); $('bMin').focus(); window.scrollTo(0,0); });
+$('btnNew').addEventListener('click', () => { C = null; save(KC, null); renderList(); setStep(1); $('findCard').scrollIntoView({behavior:'smooth', block:'start'}); setTimeout(() => window.scrollBy(0, -70), 350); $('bMin').focus({preventScroll:true}); });
 
 // ---------- 回答の読み取り ----------
 const CIRC = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳';
@@ -654,7 +693,7 @@ $('btnParse').addEventListener('click', () => {
   if(!text.trim()){ msg('parseMsg','ng','AIの回答を貼り付けてください。'); return; }
   if(!C){
     const b = readBand();
-    C = {id:uid(), min: b.err ? 0 : b.min, max: b.err ? 0 : b.max, cat: b.err ? '' : b.cat, round:1, date:new Date().toISOString()}; save(KC, C);
+    C = {id:uid(), min: b.err ? null : b.min, max: b.err ? null : b.max, cat: b.err ? '' : b.cat, round:1, date:new Date().toISOString()}; save(KC, C);
   }
   const found = parseAnswer(text);
   if(!found.length){ msg('parseMsg','ng','商品を読み取れませんでした。回答が「【1】商品名：…」のように番号付きで並んでいるか確認してください。'); return; }
@@ -718,7 +757,8 @@ function itemBtn(it, no){
     <div class="nm">${no ? `<span class="no">${no}</span>` : ''}${esc(it.name)}</div>
     ${it.model ? `<div class="md">型番 ${esc(it.model)}</div>` : ''}
     <div class="pr"><span>仕入目安 <b>${it.buy != null ? yen(it.buy) : '—'}</b></span><span>想定売値 <b>${it.price != null ? yen(it.price) : '—'}</b></span>
-    ${b ? `<span class="best ${b.profit < 0 ? 'neg' : ''}">最大 ${yen(b.profit)}（${esc(b.p.name)}）</span>` : ''}</div>
+</div>
+    ${b ? `<div class="bestline ${b.profit < 0 ? 'neg' : ''}"><span class="tag">目安</span>一番儲かる ${esc(b.p.name)}　手取り利益 <b>約${yen(b.profit)}</b>${it.buy == null && it.cost == null ? '（仕入不明）' : ''}</div>` : ''}
   </button>`;
 }
 let STEP = 1;
@@ -727,7 +767,7 @@ function renderList(){
   const its = curItems();
   $('listCard').hidden = !C || !its.length;
   if(!C || !its.length){ $('list').innerHTML = ''; return; }
-  $('listTitle').textContent = `紹介された商品（${C.min||C.max ? Y(C.min) + '円〜' + Y(C.max) + '円' : '金額帯なし'}${C.cat ? '・' + C.cat : ''}・${its.length}個）`;
+  $('listTitle').textContent = `紹介された商品（${bandText(C.min, C.max) || '金額帯なし'}${C.cat ? '・' + C.cat : ''}・${its.length}個）`;
   const rounds = [...new Set(its.map(x => x.round||1))].sort((a,b)=>a-b);
   let html = '', no = 0;
   rounds.forEach(r => {
@@ -747,7 +787,7 @@ function openItem(id){
   D = I.find(x => x.id === id); if(!D) return;
   $('dName').textContent = D.name;
   const kv = [['型番', D.model], ['カテゴリ', D.category], ['買える場所', D.where], ['仕入目安', D.buyText || (D.buy != null ? yen(D.buy) : '')],
-    ['金額帯', D.band && (D.band[0]||D.band[1]) ? Y(D.band[0]) + '円〜' + Y(D.band[1]) + '円' : ''], ['紹介日', fmtDate(D.date)]].filter(x => x[1]);
+    ['金額帯', D.band ? bandText(D.band[0], D.band[1]) : ''], ['紹介日', fmtDate(D.date)]].filter(x => x[1]);
   $('dKv').innerHTML = kv.map(([k,v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
   $('dCost').value = D.cost != null ? D.cost : (D.buy != null ? D.buy : '');
   $('dBase').value = D.price != null ? D.price : '';
@@ -792,7 +832,7 @@ function renderHist(){
   const hit = I.filter(it => { const s = norm([it.name, it.model, it.category, it.where].join(' ')); return ws.every(w => s.includes(w)); });
   $('hcount').textContent = ws.length ? `${hit.length}件ヒット（全${I.length}件）` : `全${I.length}件`;
   if(!hit.length){ $('hlist').innerHTML = `<div class="muted">${I.length ? '見つかりませんでした。' : 'まだ紹介された商品はありません。'}</div>`; return; }
-  $('hlist').innerHTML = hit.slice(0, 300).map(it => `<div class="hitem">${itemBtn(it)}<div class="meta">${fmtDate(it.date)}${it.band && (it.band[0]||it.band[1]) ? '・' + Y(it.band[0]) + '〜' + Y(it.band[1]) + '円' : ''}${it.category ? '・' + esc(it.category) : ''}${it.where ? '・' + esc(it.where) : ''}</div></div>`).join('')
+  $('hlist').innerHTML = hit.slice(0, 300).map(it => `<div class="hitem">${itemBtn(it)}<div class="meta">${fmtDate(it.date)}${it.band && bandText(it.band[0], it.band[1]) ? '・' + bandText(it.band[0], it.band[1]) : ''}${it.category ? '・' + esc(it.category) : ''}${it.where ? '・' + esc(it.where) : ''}</div></div>`).join('')
     + (hit.length > 300 ? `<div class="muted">ほか ${hit.length-300}件。検索語を足して絞ってください。</div>` : '');
 }
 $('hlist').addEventListener('click', e => { const b = e.target.closest('.item'); if(b) openItem(b.dataset.id); });
@@ -848,7 +888,7 @@ $('btnWipe').addEventListener('click', e => {
 // テスト用に読み取りと計算を外から呼べるようにする
 window.__mokari = {parseAnswer, money, results, question: (b, ex) => question(b, ex)};
 
-renderList(); setStep(curItems().length ? 5 : 1);
+renderPresets(); renderCats(); renderList(); setStep(curItems().length ? 5 : 1);
 
 // ---------- 更新の確認（モバイル1と同じ仕組み：version.json の番号と比べる） ----------
 $('curVer').textContent = 'v' + VERSION;
